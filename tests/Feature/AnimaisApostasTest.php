@@ -183,3 +183,23 @@ test('recusa chaves iguais na mesma corrida ao cadastrar e ao editar', function 
     // A mesma chave pode existir em outra corrida
     $this->post('/corridas', dadosCorrida([['chave' => 1, 'nome' => 'Raio']]))->assertSessionHasNoErrors();
 });
+
+test('mostra o total apostado em cada animal somando todas as rodadas', function () {
+    $corrida = corridaComAnimais([
+        ['chave' => 1, 'nome' => 'Raio'],
+        ['chave' => 2, 'nome' => 'Trovão'],
+        ['chave' => 3, 'nome' => 'Vento'],
+    ]);
+    apostar($this, $corrida, ['rodada' => 1, 'valor' => 1000, 'lo' => 5])->assertCreated();
+    apostar($this, $corrida, ['rodada' => 2, 'valor' => 20.5])->assertCreated();
+    apostar($this, $corrida, ['rodada' => 2, 'animal' => 'Trovão', 'valor' => 7])->assertCreated();
+
+    $this->get('/?corrida_id='.$corrida->id)->assertOk()->assertSeeTextInOrder([
+        'Total Apostado por Animal',
+        'Raio', 'R$ 1.025,50',
+        'Trovão', 'R$ 7,00',
+        'Vento', 'R$ 0,00',
+        'Total Geral', 'R$ 1.032,50',
+        'Lista de valores a pagar',
+    ]);
+});
