@@ -134,6 +134,13 @@ class CorridaController extends Controller
             ]);
         }
 
+        $chaveRepetida = $animais->map(fn ($a) => (int) $a['chave'])->duplicates()->first();
+        if ($chaveRepetida !== null) {
+            throw ValidationException::withMessages([
+                'animais' => "A chave {$chaveRepetida} está repetida. Cada animal precisa de uma chave diferente.",
+            ]);
+        }
+
         return [$dados, $animais->all()];
     }
 
