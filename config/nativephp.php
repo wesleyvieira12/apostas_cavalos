@@ -6,7 +6,7 @@ return [
      * It is used to determine if the app needs to be updated.
      * Increment this value every time you release a new version of your app.
      */
-    'version' => env('NATIVEPHP_APP_VERSION', '1.0.8'),
+    'version' => env('NATIVEPHP_APP_VERSION', '1.0.9'),
 
     /**
      * The ID of your application. This should be a unique identifier
@@ -111,7 +111,10 @@ return [
                 'driver' => 'github',
                 'repo' => env('GITHUB_REPO', 'apostas_cavalos'),
                 'owner' => env('GITHUB_OWNER', 'wesleyvieira12'),
-                'token' => env('GITHUB_TOKEN'),
+                // Sempre null: este valor é gravado no app instalado (app-update.yml). Com um token ali,
+                // o atualizador para de funcionar quando ele expira, e o token fica exposto.
+                // O repositório é público; a publicação lê GITHUB_TOKEN direto do ambiente.
+                'token' => null,
                 'vPrefixedTagName' => env('GITHUB_V_PREFIXED_TAG_NAME', true),
                 'private' => env('GITHUB_PRIVATE', false),
                 'channel' => env('GITHUB_CHANNEL', 'latest'),

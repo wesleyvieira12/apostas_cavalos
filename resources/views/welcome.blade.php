@@ -64,7 +64,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                     <p class="font-semibold">Nova versão pronta para instalar</p>
-                    <p class="text-sm mt-1">A versão <strong id="banner-ready-version"></strong> já foi baixada. Reinicie o aplicativo para concluir a atualização.</p>
+                    <p class="text-sm mt-1">A versão <strong id="banner-ready-version"></strong> já foi baixada e será instalada sozinha quando o aplicativo for fechado. Se preferir, reinicie agora.</p>
                 </div>
                 <button
                     type="button"
@@ -1199,6 +1199,27 @@
 
         detectarVersaoRecemInstalada();
         registrarListenersAtualizacao();
+
+        // O aplicativo procura atualizações ao abrir; aqui repetimos a busca para quem o deixa aberto
+        const INTERVALO_BUSCA_ATUALIZACAO = 60 * 60 * 1000;
+        const ULTIMA_BUSCA_KEY = 'sistema_apostas_ultima_busca_atualizacao';
+
+        function buscarAtualizacaoPeriodicamente() {
+            const ultima = Number(sessionStorage.getItem(ULTIMA_BUSCA_KEY));
+            if (!ultima) {
+                sessionStorage.setItem(ULTIMA_BUSCA_KEY, Date.now());
+                return;
+            }
+            if (Date.now() - ultima < INTERVALO_BUSCA_ATUALIZACAO) return;
+            sessionStorage.setItem(ULTIMA_BUSCA_KEY, Date.now());
+            fetch(@json(route('app.updates.check')), {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN || '', 'Accept': 'application/json' },
+            }).catch(() => {});
+        }
+
+        buscarAtualizacaoPeriodicamente();
+        setInterval(buscarAtualizacaoPeriodicamente, 60 * 1000);
     </script>
 </body>
 
