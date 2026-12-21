@@ -706,7 +706,6 @@
                                 <th class="px-2 py-2">Rodada</th>
                                 <th class="px-2 py-2">Valor (R$)</th>
                                 <th class="px-2 py-2">LO (R$)</th>
-                                <th></th>
                             </tr>
                         </thead>
                         <tbody id="linhas-rodada" class="text-sm text-gray-900 dark:text-white"></tbody>
@@ -715,12 +714,10 @@
                                 <td colspan="4" class="px-2 py-3">Totais</td>
                                 <td id="total-valor-rodada" class="px-4 py-3 whitespace-nowrap"></td>
                                 <td id="total-lo-rodada" class="px-4 py-3 whitespace-nowrap"></td>
-                                <td></td>
                             </tr>
                         </tfoot>
                     </table>
                 </div>
-                <p id="aviso-rodada" class="hidden mt-3 text-sm text-amber-700 dark:text-amber-200" role="status"></p>
                 <p id="erro-nova-aposta" class="hidden mt-3 text-sm text-red-600 dark:text-red-400" role="alert"></p>
 
                 <div class="mt-4 flex items-center justify-between gap-4">
@@ -742,7 +739,6 @@
             <td data-campo="chave" class="px-2 py-2 w-20"></td>
             <td data-campo="animal-nome" class="px-2 py-2 font-medium"></td>
             <td class="px-1 py-2 min-w-48">
-                <input type="hidden" data-campo="id" data-enviar>
                 <input type="hidden" data-campo="animal" data-enviar>
                 <input type="text" data-campo="apostador_nome" data-enviar list="lista-apostadores" maxlength="255" autocomplete="off" placeholder="Nome do apostador" aria-label="Apostador" class="{{ $campoLinha }}">
             </td>
@@ -754,9 +750,6 @@
             </td>
             <td class="px-1 py-2 min-w-32">
                 <input type="number" data-campo="lo" data-enviar step="0.01" min="0" placeholder="0,00" aria-label="LO" class="{{ $campoLinha }}">
-            </td>
-            <td class="px-1 py-2">
-                <button type="button" class="btn-excluir-aposta {{ $botaoExcluir }}">Excluir</button>
             </td>
         </tr>
     </template>
@@ -1041,7 +1034,6 @@
         // --- Janela da rodada: uma linha para cada animal da corrida ---
         const formNovaAposta = document.getElementById('form-nova-aposta');
         const linhasRodada = document.getElementById('linhas-rodada');
-        let rodadaCarregada = '';
 
         function inputRodada() {
             return linhasRodada.querySelector('[data-campo="rodada"]');
@@ -1085,43 +1077,9 @@
             }));
         }
 
-        // Preenche as linhas com o que já está salvo na rodada, sem mexer no que foi digitado e ainda não salvo
-        function preencherRodada() {
-            const salvas = apostasDaRodada(rodadaCarregada);
-            const usadas = new Set();
-
-            [...linhasRodada.children].forEach(function(linha) {
-                const aposta = salvas.find(a => a.animal === campoDaLinha(linha, 'animal').value);
-                if (aposta) usadas.add(aposta.id);
-
-                campoDaLinha(linha, 'rodada').value = rodadaCarregada;
-                campoDaLinha(linha, 'id').value = aposta?.id ?? '';
-                if (!linha.dataset.alterada) {
-                    campoDaLinha(linha, 'apostador_nome').value = aposta?.apostador ?? '';
-                    campoDaLinha(linha, 'valor').value = aposta?.valor ?? '';
-                    campoDaLinha(linha, 'lo').value = aposta?.lo ?? '';
-                }
-                const excluir = linha.querySelector('.btn-excluir-aposta');
-                excluir.classList.toggle('invisible', !aposta);
-                excluir.dataset.apostaId = aposta?.id ?? '';
-            });
-
-            // Rodadas antigas podem ter o mesmo animal em mais de uma aposta
-            const extras = salvas.filter(a => !usadas.has(a.id));
-            const aviso = document.getElementById('aviso-rodada');
-            aviso.dataset.valor = extras.reduce((t, a) => t + Number(a.valor), 0);
-            aviso.dataset.lo = extras.reduce((t, a) => t + Number(a.lo), 0);
-            aviso.textContent = `Esta rodada tem ${extras.length} aposta(s) a mais, com animal repetido. ` +
-                'Elas entram nos totais; corrija ou exclua na tabela da corrida.';
-            aviso.classList.toggle('hidden', !extras.length);
-
-            somarRodada();
-        }
-
         function somarRodada() {
-            const aviso = document.getElementById('aviso-rodada');
             const somar = campo => [...linhasRodada.children]
-                .reduce((total, linha) => total + Number(campoDaLinha(linha, campo).value), Number(aviso.dataset[campo]));
+                .reduce((total, linha) => total + Number(campoDaLinha(linha, campo).value), 0);
             const dinheiro = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
             const valor = somar('valor');
             const lo = somar('lo');
@@ -1130,27 +1088,20 @@
             document.getElementById('total-rodada').textContent = dinheiro(valor + lo);
         }
 
-        // Troca a rodada exibida; retorna false se o usuário preferiu ficar na atual
-        function carregarRodada() {
-            const nova = inputRodada().value ? String(Number(inputRodada().value)) : '';
-            if (nova === rodadaCarregada) return true;
+        function preencherNumeroRodada(numero) {
+            linhasRodada.querySelectorAll('[data-campo="rodada"]').forEach(i => i.value = numero);
+        }
 
-            // Só há conflito se um animal já digitado aqui também tiver aposta salva na nova rodada
-            const salvas = apostasDaRodada(nova);
-            const conflitos = [...linhasRodada.children].filter(linha => linha.dataset.alterada
-                && salvas.some(a => a.animal === campoDaLinha(linha, 'animal').value));
+        // Rodada que já tem aposta não é aceita: mostra o erro e limpa só o número digitado
+        function validarRodada() {
+            const numero = inputRodada().value;
+            if (!numero || !apostasDaRodada(String(Number(numero))).length) return true;
 
-            if (conflitos.length) {
-                const nomes = conflitos.map(linha => campoDaLinha(linha, 'animal').value).join(', ');
-                if (!confirm(`Já existe aposta na rodada ${nova} para: ${nomes}. Descartar o que você digitou nesses animais e mostrar o que está salvo?`)) {
-                    [...linhasRodada.children].forEach(linha => campoDaLinha(linha, 'rodada').value = rodadaCarregada);
-                    return false;
-                }
-                conflitos.forEach(linha => delete linha.dataset.alterada);
-            }
-            rodadaCarregada = nova;
-            preencherRodada();
-            return true;
+            const erro = document.getElementById('erro-nova-aposta');
+            erro.textContent = `Já existe aposta na rodada ${Number(numero)}. Informe outra rodada.`;
+            erro.classList.remove('hidden');
+            preencherNumeroRodada('');
+            return false;
         }
 
         // O nome digitado numa linha já aparece como sugestão nas próximas
@@ -1167,9 +1118,8 @@
                 alert('Cadastre os animais em "Editar Corrida / Animais" antes de adicionar apostas.');
                 return;
             }
-            rodadaCarregada = '';
             criarLinhasRodada();
-            preencherRodada();
+            somarRodada();
             document.getElementById('erro-nova-aposta').classList.add('hidden');
             document.getElementById('modal-nova-aposta').classList.remove('hidden');
             campoDaLinha(linhasRodada.firstElementChild, 'apostador_nome').focus();
@@ -1183,7 +1133,7 @@
         let salvandoAposta = false;
 
         async function salvarRodada() {
-            if (salvandoAposta || !carregarRodada()) return;
+            if (salvandoAposta || !validarRodada()) return;
 
             const botao = formNovaAposta.querySelector('[type="submit"]');
             const erro = document.getElementById('erro-nova-aposta');
@@ -1212,7 +1162,8 @@
 
             linhasRodada.addEventListener('input', function(e) {
                 if (e.target.dataset.campo === 'rodada') {
-                    linhasRodada.querySelectorAll('[data-campo="rodada"]').forEach(i => i.value = e.target.value);
+                    preencherNumeroRodada(e.target.value);
+                    document.getElementById('erro-nova-aposta').classList.add('hidden');
                     return;
                 }
                 e.target.closest('tr').dataset.alterada = '1';
@@ -1220,7 +1171,7 @@
             });
 
             linhasRodada.addEventListener('change', function(e) {
-                if (e.target.dataset.campo === 'rodada') carregarRodada();
+                if (e.target.dataset.campo === 'rodada') validarRodada();
                 if (e.target.dataset.campo === 'apostador_nome') sugerirApostador(e.target.value);
             });
 
@@ -1260,11 +1211,10 @@
             }
         }
 
-        // Atualiza a tabela e a janela da rodada depois de uma alteração já gravada
+        // Atualiza a tabela depois de uma alteração já gravada
         async function atualizarTelasDeAposta() {
             try {
                 await atualizarDetalhesCorrida();
-                preencherRodada();
             } catch (e) {
                 window.location.reload();
             }
@@ -1297,7 +1247,6 @@
             dados.set('_method', 'DELETE');
             try {
                 await enviarAposta('/apostas/' + botao.dataset.apostaId, dados);
-                delete botao.closest('tr').dataset.alterada;
                 await atualizarTelasDeAposta();
             } catch (err) {
                 botao.disabled = false;
