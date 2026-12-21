@@ -3,8 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\Aposta;
+use App\Models\Corrida;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class ApostaController extends Controller
 {
@@ -29,16 +32,13 @@ class ApostaController extends Controller
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'apostador_id' => 'required|exists:apostadores,id',
-            'corrida_id' => 'required|exists:corridas,id',
-            'rodada' => 'required|integer|min:1',
-            'animal' => 'required|integer|min:1',
-            'valor' => 'nullable|numeric|min:0',
-            'lo' => 'nullable|numeric|min:0',
-        ]);
-        
-        Aposta::create($validated);
+        $validated = $this->validar($request);
+
+        DB::transaction(fn () => Aposta::create($this->dadosAposta($validated)));
+
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true], 201);
+        }
 
         return redirect()->route('home', ['corrida_id' => $validated['corrida_id']])->with('success', 'Aposta criada com sucesso!');
     }
@@ -64,16 +64,9 @@ class ApostaController extends Controller
      */
     public function update(Request $request, Aposta $aposta)
     {
-        $validated = $request->validate([
-            'apostador_id' => 'required|exists:apostadores,id',
-            'corrida_id' => 'required|exists:corridas,id',
-            'rodada' => 'required|integer|min:1',
-            'animal' => 'required|integer|min:1',
-            'valor' => 'nullable|numeric|min:0',
-            'lo' => 'nullable|numeric|min:0',
-        ]);
-        
-        $aposta->update($validated);
+        $validated = $this->validar($request);
+
+        DB::transaction(fn () => $aposta->update($this->dadosAposta($validated)));
 
         return redirect()->route('home', ['corrida_id' => $validated['corrida_id']])->with('success', 'Aposta atualizada com sucesso!');
     }
@@ -85,5 +78,41 @@ class ApostaController extends Controller
     {
         $aposta->delete();
         return redirect()->route('home', ['corrida_id' => $aposta->corrida_id])->with('success', 'Aposta deletada com sucesso!');
+    }
+
+    private function validar(Request $request): array
+    {
+        return $request->validate([
+            'apostador_nome' => 'required|string|max:255',
+            'corrida_id' => 'required|exists:corridas,id',
+            'rodada' => 'required|integer|min:1',
+            'animal' => [
+                'required',
+                'string',
+                Rule::exists('animais', 'nome')
+                    ->where('corrida_id', $request->input('corrida_id'))
+                    ->where('rodada', $request->input('rodada')),
+            ],
+            'valor' => 'nullable|numeric|min:0',
+            'lo' => 'nullable|numeric|min:0',
+        ], [
+            'apostador_nome.required' => 'Informe o nome do apostador.',
+            'rodada.required' => 'Selecione a rodada.',
+            'animal.required' => 'Selecione o animal.',
+            'animal.exists' => 'Este animal não está cadastrado nesta rodada da corrida.',
+        ]);
+    }
+
+    /**
+     * Troca o nome digitado pelo apostador correspondente (cadastrando-o se for novo).
+     */
+    private function dadosAposta(array $validated): array
+    {
+        $apostador = Corrida::findOrFail($validated['corrida_id'])
+            ->apostadorPorNome($validated['apostador_nome']);
+
+        unset($validated['apostador_nome']);
+
+        return [...$validated, 'apostador_id' => $apostador->id];
     }
 }

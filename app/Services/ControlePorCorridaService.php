@@ -96,8 +96,8 @@ class ControlePorCorridaService
 
             // Calcular total apostado no animal vencedor (todos os apostadores)
             $totalApostadoAnimal = 
-                $todasApostasRodada->where('animal', $aposta->animal)->sum('valor') + 
-                $todasApostasRodada->where('animal', $aposta->animal)->sum('lo');
+                $todasApostasRodada->whereStrict('animal', $aposta->animal)->sum('valor') + 
+                $todasApostasRodada->whereStrict('animal', $aposta->animal)->sum('lo');
 
         
 
@@ -154,8 +154,8 @@ class ControlePorCorridaService
 
             // Calcular total apostado no animal vencedor (todos os apostadores)
             $totalApostadoAnimal = 
-                $todasApostasRodada->where('animal', $aposta->animal)->sum('valor') + 
-                $todasApostasRodada->where('animal', $aposta->animal)->sum('lo');
+                $todasApostasRodada->whereStrict('animal', $aposta->animal)->sum('valor') + 
+                $todasApostasRodada->whereStrict('animal', $aposta->animal)->sum('lo');
 
         
 

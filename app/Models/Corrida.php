@@ -26,4 +26,22 @@ class Corrida extends Model
     {
         return $this->hasMany(Apostador::class);
     }
+
+    public function animais()
+    {
+        return $this->hasMany(Animal::class)->orderBy('rodada')->orderBy('id');
+    }
+
+    /**
+     * Retorna o apostador da corrida com esse nome, cadastrando-o se ainda não existir.
+     * Diferenças de maiúsculas/minúsculas não criam um novo apostador.
+     */
+    public function apostadorPorNome(string $nome): Apostador
+    {
+        $apostadores = $this->apostadores()->get();
+
+        return $apostadores->firstWhere('nome', '===', $nome)
+            ?? $apostadores->first(fn ($a) => mb_strtolower($a->nome) === mb_strtolower($nome))
+            ?? $this->apostadores()->create(['nome' => $nome]);
+    }
 }

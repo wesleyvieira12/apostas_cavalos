@@ -154,7 +154,8 @@
                                     data-corrida-id="{{ $corrida->id }}"
                                     data-corrida-nome="{{ $corrida->nome }}"
                                     data-corrida-data="{{ $corrida->data->format('Y-m-d\TH:i') }}"
-                                    data-corrida-taxa="{{ $corrida->taxa }}">
+                                    data-corrida-taxa="{{ $corrida->taxa }}"
+                                    data-corrida-animais="{{ $corrida->animais->map->only(['id', 'rodada', 'nome'])->toJson() }}">
                                     Editar
                                 </a>
                                 <span class="mx-2">|</span>
@@ -186,7 +187,12 @@
         </div>
         @else
         <!-- Detalhes da Corrida Selecionada -->
-        <div class="space-y-6">
+        @php
+            $animaisJson = $corridaSelecionada->animais->map->only(['id', 'rodada', 'nome'])->toJson();
+            $nomesApostadores = $apostadores->pluck('nome'); // $apostadores é reutilizada no cálculo dos prêmios
+            $campoLinha = 'w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white';
+        @endphp
+        <div id="detalhes-corrida" class="space-y-6" data-animais="{{ $animaisJson }}">
             <!-- Header da corrida -->
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
                 <div class="flex justify-between items-start mb-4">
@@ -210,9 +216,14 @@
                             </span>
                         </div>
                         <button
-                            onclick="abrirModalNovaAposta()"
-                            class="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium transition-colors">
-                            + Nova Aposta
+                            type="button"
+                            class="btn-editar-corrida px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
+                            data-corrida-id="{{ $corridaSelecionada->id }}"
+                            data-corrida-nome="{{ $corridaSelecionada->nome }}"
+                            data-corrida-data="{{ $corridaSelecionada->data->format('Y-m-d\TH:i') }}"
+                            data-corrida-taxa="{{ $corridaSelecionada->taxa }}"
+                            data-corrida-animais="{{ $animaisJson }}">
+                            Editar Corrida / Animais
                         </button>
 
                         @if($corridaSelecionada->apostas->count() > 0)
@@ -479,8 +490,15 @@
 
             <!-- Lista de Apostas -->
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
-
-                @if($corridaSelecionada->apostas->count() > 0)
+                <form id="form-aposta-linha" method="POST" action="{{ route('apostas.store') }}">
+                    @csrf
+                    <input type="hidden" name="corrida_id" value="{{ $corridaSelecionada->id }}">
+                </form>
+                <datalist id="lista-apostadores">
+                    @foreach($nomesApostadores as $nomeApostador)
+                    <option value="{{ $nomeApostador }}"></option>
+                    @endforeach
+                </datalist>
                 <div class="overflow-x-auto">
                     <table class="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
                         <thead class="bg-gray-50 dark:bg-gray-700">
@@ -516,7 +534,6 @@
                                         href="#"
                                         class="btn-editar-aposta text-green-600 hover:text-green-900 dark:text-green-400 dark:hover:text-green-300 font-medium"
                                         data-aposta-id="{{ $aposta->id }}"
-                                        data-aposta-apostador-id="{{ $aposta->apostador_id }}"
                                         data-aposta-apostador-nome="{{ $aposta->apostador->nome ?? '' }}"
                                         data-aposta-rodada="{{ $aposta->rodada }}"
                                         data-aposta-animal="{{ $aposta->animal }}"
@@ -537,12 +554,40 @@
                                 </td>
                             </tr>
                             @endforeach
+
+                            <!-- Linha para adicionar aposta -->
+                            @if($corridaSelecionada->animais->isNotEmpty())
+                            <tr id="linha-nova-aposta" class="bg-green-50 dark:bg-gray-900">
+                                <td class="px-3 py-3 min-w-48">
+                                    <input form="form-aposta-linha" type="text" name="apostador_nome" list="lista-apostadores" required maxlength="255" autocomplete="off" placeholder="Nome do apostador" aria-label="Apostador" class="{{ $campoLinha }}">
+                                </td>
+                                <td class="px-3 py-3 min-w-28">
+                                    <select form="form-aposta-linha" name="rodada" required aria-label="Rodada" class="{{ $campoLinha }}"></select>
+                                </td>
+                                <td class="px-3 py-3 min-w-40">
+                                    <select form="form-aposta-linha" name="animal" required aria-label="Animal" class="{{ $campoLinha }}"></select>
+                                </td>
+                                <td class="px-3 py-3 min-w-32">
+                                    <input form="form-aposta-linha" type="number" name="valor" step="0.01" min="0" placeholder="0,00" aria-label="Valor" class="{{ $campoLinha }}">
+                                </td>
+                                <td class="px-3 py-3 min-w-32">
+                                    <input form="form-aposta-linha" type="number" name="lo" step="0.01" min="0" placeholder="0,00" aria-label="LO" class="{{ $campoLinha }}">
+                                </td>
+                                <td class="px-6 py-3">
+                                    <button form="form-aposta-linha" type="submit" title="Salvar e adicionar outra aposta" aria-label="Salvar e adicionar outra aposta" class="w-10 h-10 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white text-xl leading-none rounded-lg font-medium transition-colors">+</button>
+                                </td>
+                            </tr>
+                            @else
+                            <tr>
+                                <td colspan="6" class="px-6 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                    Cadastre os animais em "Editar Corrida / Animais" para adicionar apostas.
+                                </td>
+                            </tr>
+                            @endif
                         </tbody>
                     </table>
                 </div>
-                @else
-                <p class="text-gray-500 dark:text-gray-400">Nenhuma aposta cadastrada ainda.</p>
-                @endif
+                <p id="erro-nova-aposta" class="hidden mt-3 text-sm text-red-600 dark:text-red-400" role="alert"></p>
             </div>
         </div>
         @endif
@@ -550,7 +595,7 @@
 
     <!-- Modal Nova/Editar Corrida -->
     <div id="modal-nova-corrida" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-        <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white dark:bg-gray-800">
+        <div class="relative top-20 mx-auto p-5 border w-full max-w-lg shadow-lg rounded-md bg-white dark:bg-gray-800">
             <div class="mt-3">
                 <div class="flex justify-between items-center mb-4">
                     <h3 id="modal-corrida-titulo" class="text-lg font-bold text-gray-900 dark:text-white">Nova Corrida</h3>
@@ -565,7 +610,13 @@
                 <form id="form-corrida" method="POST" action="{{ route('corridas.store') }}">
                     @csrf
                     <input type="hidden" id="method-field" name="_method" value="">
+                    <input type="hidden" id="corrida-id" name="_corrida_id" value="">
                     <div class="space-y-4">
+                        <div id="erro-corrida" class="hidden bg-red-100 border border-red-400 text-red-700 text-sm px-4 py-3 rounded" role="alert">
+                            @foreach(array_unique($errors->all()) as $error)
+                            <p>{{ $error }}</p>
+                            @endforeach
+                        </div>
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nome *</label>
                             <input
@@ -599,62 +650,21 @@
                                 class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
                         </div>
 
-                        <div class="flex gap-3">
-                            <button
-                                type="submit"
-                                class="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">
-                                Cadastrar
-                            </button>
-                            <button
-                                type="button"
-                                onclick="document.getElementById('modal-nova-corrida').classList.add('hidden')"
-                                class="flex-1 px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors">
-                                Cancelar
-                            </button>
-                        </div>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modal Novo Apostador -->
-    <div id="modal-novo-apostador" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-60">
-        <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white dark:bg-gray-800">
-            <div class="mt-3">
-                <div class="flex justify-between items-center mb-4">
-                    <h3 class="text-lg font-bold text-gray-900 dark:text-white">Novo Apostador</h3>
-                    <button
-                        onclick="document.getElementById('modal-novo-apostador').classList.add('hidden')"
-                        class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                        </svg>
-                    </button>
-                </div>
-                <form id="form-novo-apostador">
-                    @csrf
-                    <div class="space-y-4">
                         <div>
-                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Nome *</label>
-                            <input
-                                type="text"
-                                id="apostador-nome"
-                                name="nome"
-                                required
-                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                            <span class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Animais</span>
+                            <div id="lista-animais" class="space-y-2"></div>
                         </div>
-                        <input type="hidden" name="corrida_id" value="{{ $corridaSelecionada?->id }}">
 
                         <div class="flex gap-3">
                             <button
                                 type="submit"
+                                id="btn-salvar-corrida"
                                 class="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">
                                 Cadastrar
                             </button>
                             <button
                                 type="button"
-                                onclick="document.getElementById('modal-novo-apostador').classList.add('hidden')"
+                                onclick="fecharModalCorrida()"
                                 class="flex-1 px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors">
                                 Cancelar
                             </button>
@@ -665,12 +675,26 @@
         </div>
     </div>
 
-    <!-- Modal Cadastrar/Editar Aposta -->
+    <template id="template-animal">
+        <div class="linha-animal flex items-center gap-2">
+            <input type="hidden" data-campo="id">
+            <input type="number" data-campo="rodada" min="1" step="1" placeholder="Rodada" aria-label="Rodada"
+                class="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+            <input type="text" data-campo="nome" maxlength="255" placeholder="Animal" aria-label="Animal" autocomplete="off"
+                class="flex-1 min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+            <button type="button" title="Remover animal" aria-label="Remover animal"
+                class="btn-remover-animal w-8 h-10 text-xl leading-none text-gray-400 hover:text-red-600">&times;</button>
+            <button type="button" title="Adicionar outro animal" aria-label="Adicionar outro animal"
+                class="btn-adicionar-animal w-10 h-10 bg-blue-600 hover:bg-blue-700 text-white text-xl leading-none rounded-lg font-medium transition-colors">+</button>
+        </div>
+    </template>
+
+    <!-- Modal Editar Aposta -->
     <div id="modal-aposta" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
         <div class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white dark:bg-gray-800">
             <div class="mt-3">
                 <div class="flex justify-between items-center mb-4">
-                    <h3 id="modal-aposta-titulo" class="text-lg font-bold text-gray-900 dark:text-white">Nova Aposta</h3>
+                    <h3 id="modal-aposta-titulo" class="text-lg font-bold text-gray-900 dark:text-white">Editar Aposta</h3>
                     <button
                         onclick="fecharModalAposta()"
                         class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
@@ -679,80 +703,28 @@
                         </svg>
                     </button>
                 </div>
-                <form id="form-aposta" method="POST" action="{{ route('apostas.store') }}">
+                <form id="form-aposta" method="POST" action="">
                     @csrf
-                    <input type="hidden" id="method-field-aposta" name="_method" value="">
+                    @method('PUT')
                     <input type="hidden" name="corrida_id" value="{{ $corridaSelecionada?->id }}">
 
                     <div class="space-y-4">
                         <div>
-                            <div class="flex items-center justify-between mb-1">
-                                <label class="block text-sm font-medium text-gray-700 dark:text-gray-300">Apostador *</label>
-                                <button
-                                    type="button"
-                                    onclick="document.getElementById('modal-novo-apostador').classList.remove('hidden')"
-                                    class="flex items-center gap-1 px-2 py-1 text-xs bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
-                                    </svg>
-                                    Novo
-                                </button>
-                            </div>
-                            <div class="relative">
-                                <div class="relative">
-                                    <input
-                                        type="text"
-                                        id="search-apostador"
-                                        placeholder="Selecione ou busque um apostador..."
-                                        autocomplete="off"
-                                        class="w-full px-4 py-2 pr-8 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
-                                    <svg class="absolute right-3 top-3 h-5 w-5 text-gray-400 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                                    </svg>
-                                </div>
-                                <select
-                                    id="select-apostador"
-                                    name="apostador_id"
-                                    required
-                                    class="hidden">
-                                    <option value="">Selecione um apostador</option>
-                                </select>
-                                <div id="apostadores-dropdown" class="hidden absolute z-10 w-full mt-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg shadow-lg">
-                                    <div class="p-2 border-b border-gray-200 dark:border-gray-600">
-                                        <input
-                                            type="text"
-                                            id="filter-apostador"
-                                            placeholder="Buscar..."
-                                            autocomplete="off"
-                                            class="w-full px-3 py-1.5 border border-gray-300 dark:border-gray-600 rounded focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-600 dark:text-white text-sm">
-                                    </div>
-                                    <div id="apostadores-dropdown-list" class="max-h-48 overflow-y-auto">
-                                        <div class="px-4 py-2 text-gray-500 dark:text-gray-400 text-sm">Digite para buscar ou clique para carregar</div>
-                                    </div>
-                                </div>
-                            </div>
+                            <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Apostador *</label>
+                            <input type="text" id="aposta-apostador" name="apostador_nome" list="lista-apostadores" required maxlength="255" autocomplete="off"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 dark:text-white">
                         </div>
 
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Rodada *</label>
-                            <input
-                                type="number"
-                                id="aposta-rodada"
-                                name="rodada"
-                                required
-                                min="1"
-                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                            <select id="aposta-rodada" name="rodada" required
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 dark:text-white"></select>
                         </div>
 
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Animal *</label>
-                            <input
-                                type="number"
-                                id="aposta-animal"
-                                name="animal"
-                                required
-                                min="1"
-                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
+                            <select id="aposta-animal" name="animal" required
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 dark:text-white"></select>
                         </div>
 
                         <div>
@@ -797,348 +769,257 @@
     </div>
 
     <script>
-        document.getElementById('form-novo-apostador').addEventListener('submit', function(e) {
-            e.preventDefault();
+        // --- Modal de corrida e seus animais ---
+        const listaAnimais = document.getElementById('lista-animais');
+        const templateAnimal = document.getElementById('template-animal');
+        let proximoIndiceAnimal = 0;
 
-            const formData = new FormData(this);
-            const nomeInput = document.getElementById('apostador-nome');
-            const searchApostadorInput = document.getElementById('search-apostador');
-            const selectApostadorElement = document.getElementById('select-apostador');
-            const apostadoresDropdown = document.getElementById('apostadores-dropdown');
-            const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-
-            fetch('{{ route("apostadores.store") }}', {
-                    method: 'POST',
-                    body: formData,
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'Accept': 'application/json',
-                        'X-CSRF-TOKEN': csrfToken
-                    }
-                })
-                .then(response => {
-                    const contentType = response.headers.get('content-type');
-                    if (contentType && contentType.includes('application/json')) {
-                        return response.json().then(data => ({ ok: response.ok, status: response.status, data }));
-                    }
-                    return response.text().then(text => {
-                        return Promise.reject(new Error('Resposta inválida do servidor. Tente novamente.'));
-                    });
-                })
-                .then(({ ok, status, data }) => {
-                    if (!ok && data && data.message) {
-                        alert(data.message);
-                        return;
-                    }
-                    if (!ok) {
-                        throw new Error(data && data.message ? data.message : 'Erro ao cadastrar apostador.');
-                    }
-                    if (data.success) {
-                        // Adiciona ao select real
-                        const novaOptionSelect = document.createElement('option');
-                        novaOptionSelect.value = data.apostador.id;
-                        novaOptionSelect.textContent = data.apostador.nome;
-                        selectApostadorElement.appendChild(novaOptionSelect);
-
-                        // Adiciona ao dropdown visual
-                        const novaOptionDropdown = document.createElement('div');
-                        novaOptionDropdown.className = 'apostador-option px-4 py-2 hover:bg-blue-50 dark:hover:bg-gray-600 cursor-pointer text-gray-900 dark:text-white';
-                        novaOptionDropdown.dataset.id = data.apostador.id;
-                        novaOptionDropdown.dataset.nome = data.apostador.nome;
-                        novaOptionDropdown.textContent = data.apostador.nome;
-
-                        // Adiciona evento de clique
-                        novaOptionDropdown.addEventListener('click', function() {
-                            searchApostadorInput.value = this.dataset.nome;
-                            selectApostadorElement.value = this.dataset.id;
-                            apostadoresDropdown.classList.add('hidden');
-                        });
-
-                        // Adiciona ao container do dropdown
-                        const dropdownContainer = apostadoresDropdown.querySelector('.max-h-48');
-                        dropdownContainer.appendChild(novaOptionDropdown);
-
-                        // Seleciona automaticamente o novo apostador
-                        if (searchApostadorInput && selectApostadorElement) {
-                            searchApostadorInput.value = data.apostador.nome;
-                            selectApostadorElement.value = data.apostador.id;
-                        }
-
-                        // Fecha o modal e limpa o formulário
-                        document.getElementById('modal-novo-apostador').classList.add('hidden');
-                        nomeInput.value = '';
-
-                        // Mostra mensagem de sucesso
-                        const container = document.querySelector('.container');
-                        const successDiv = document.createElement('div');
-                        successDiv.className = 'mb-6 bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded relative';
-                        successDiv.textContent = 'Apostador criado com sucesso!';
-                        container.insertBefore(successDiv, container.firstChild);
-
-                        // Remove a mensagem após 3 segundos
-                        setTimeout(() => {
-                            successDiv.remove();
-                        }, 3000);
-                    }
-                })
-                .catch(error => {
-                    console.error('Erro:', error);
-                    alert(error.message || 'Erro ao cadastrar apostador. Tente novamente.');
-                });
-        });
-
-        // Funções para gerenciar modal de corrida
-        function abrirModalNovaCorrida() {
-            // Limpa os campos
-            document.getElementById('corrida-nome').value = '';
-            document.getElementById('corrida-data').value = '';
-            document.getElementById('corrida-taxa').value = '';
-
-            // Configura para modo criação
-            document.getElementById('modal-corrida-titulo').textContent = 'Nova Corrida';
-            document.getElementById('form-corrida').action = '{{ route("corridas.store") }}';
-            document.getElementById('method-field').value = '';
-
-            // Abre o modal
-            document.getElementById('modal-nova-corrida').classList.remove('hidden');
+        function adicionarLinhaAnimal(animal = {}) {
+            const linha = templateAnimal.content.firstElementChild.cloneNode(true);
+            const indice = proximoIndiceAnimal++;
+            linha.querySelectorAll('[data-campo]').forEach(function(input) {
+                input.name = `animais[${indice}][${input.dataset.campo}]`;
+                input.value = animal[input.dataset.campo] ?? '';
+            });
+            listaAnimais.appendChild(linha);
+            atualizarBotoesAnimais();
+            return linha;
         }
 
-        function abrirModalEdicaoCorrida(id, nome, data, taxa) {
-            // Preenche os campos com os dados da corrida
+        // Só a última linha exibe o botão "+"
+        function atualizarBotoesAnimais() {
+            listaAnimais.querySelectorAll('.linha-animal').forEach(function(linha) {
+                linha.querySelector('.btn-adicionar-animal').classList.toggle('invisible', linha !== listaAnimais.lastElementChild);
+            });
+        }
+
+        // Abre a próxima linha já com a mesma rodada, para só digitar o nome
+        function proximaLinhaAnimal() {
+            const rodada = listaAnimais.lastElementChild?.querySelector('[data-campo="rodada"]').value;
+            const nova = adicionarLinhaAnimal({ rodada });
+            nova.querySelector(rodada ? '[data-campo="nome"]' : '[data-campo="rodada"]').focus();
+        }
+
+        listaAnimais.addEventListener('click', function(e) {
+            if (e.target.closest('.btn-adicionar-animal')) {
+                proximaLinhaAnimal();
+            } else if (e.target.closest('.btn-remover-animal')) {
+                e.target.closest('.linha-animal').remove();
+                if (!listaAnimais.children.length) adicionarLinhaAnimal();
+                atualizarBotoesAnimais();
+            }
+        });
+
+        listaAnimais.addEventListener('keydown', function(e) {
+            if (e.key !== 'Enter' || !e.target.matches('[data-campo]')) return;
+            e.preventDefault();
+            if (e.target.dataset.campo === 'rodada') {
+                e.target.closest('.linha-animal').querySelector('[data-campo="nome"]').focus();
+            } else if (e.target.value.trim()) {
+                proximaLinhaAnimal();
+            }
+        });
+
+        document.getElementById('form-corrida').addEventListener('submit', function(e) {
+            const linhas = [...listaAnimais.querySelectorAll('.linha-animal')].map(linha => ({
+                id: linha.querySelector('[data-campo="id"]'),
+                rodada: linha.querySelector('[data-campo="rodada"]'),
+                nome: linha.querySelector('[data-campo="nome"]'),
+            }));
+
+            for (const { id, rodada, nome } of linhas) {
+                const semNome = !nome.value.trim();
+                if (!semNome && !rodada.value) {
+                    e.preventDefault();
+                    alert(`Informe a rodada do animal "${nome.value.trim()}".`);
+                    rodada.focus();
+                    return;
+                }
+                if (semNome && id.value) {
+                    e.preventDefault();
+                    alert('Informe o nome do animal ou remova a linha.');
+                    nome.focus();
+                    return;
+                }
+            }
+
+            // Linha nova só com a rodada é sobra do "+": vai em branco e o servidor ignora
+            linhas.filter(l => !l.nome.value.trim()).forEach(l => l.rodada.value = '');
+        });
+
+        function abrirModalCorrida({ id = '', nome = '', data = '', taxa = '', animais = [] } = {}) {
+            document.getElementById('corrida-id').value = id;
             document.getElementById('corrida-nome').value = nome;
             document.getElementById('corrida-data').value = data;
             document.getElementById('corrida-taxa').value = taxa;
 
-            // Configura para modo edição
-            document.getElementById('modal-corrida-titulo').textContent = 'Editar Corrida';
-            document.getElementById('form-corrida').action = '/corridas/' + id;
-            document.getElementById('method-field').value = 'PUT';
+            listaAnimais.innerHTML = '';
+            animais.forEach(animal => adicionarLinhaAnimal(animal));
+            if (!animais.length) adicionarLinhaAnimal();
 
-            // Abre o modal
+            document.getElementById('modal-corrida-titulo').textContent = id ? 'Editar Corrida' : 'Nova Corrida';
+            document.getElementById('btn-salvar-corrida').textContent = id ? 'Salvar' : 'Cadastrar';
+            document.getElementById('form-corrida').action = id ? '/corridas/' + id : '{{ route("corridas.store") }}';
+            document.getElementById('method-field').value = id ? 'PUT' : '';
+
             document.getElementById('modal-nova-corrida').classList.remove('hidden');
+        }
+
+        function abrirModalNovaCorrida() {
+            abrirModalCorrida();
         }
 
         function fecharModalCorrida() {
             document.getElementById('modal-nova-corrida').classList.add('hidden');
-            // Limpa os campos ao fechar
-            document.getElementById('corrida-nome').value = '';
-            document.getElementById('corrida-data').value = '';
-            document.getElementById('corrida-taxa').value = '';
-            document.getElementById('method-field').value = '';
         }
 
-        // Event listeners para botões de editar
-        document.addEventListener('DOMContentLoaded', function() {
-            document.querySelectorAll('.btn-editar-corrida').forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const id = this.dataset.corridaId;
-                    const nome = this.dataset.corridaNome;
-                    const data = this.dataset.corridaData;
-                    const taxa = this.dataset.corridaTaxa;
-                    abrirModalEdicaoCorrida(id, nome, data, taxa);
+        // Delegado no document porque os detalhes da corrida são redesenhados a cada aposta
+        document.addEventListener('click', function(e) {
+            const btnCorrida = e.target.closest('.btn-editar-corrida');
+            if (btnCorrida) {
+                e.preventDefault();
+                const d = btnCorrida.dataset;
+                abrirModalCorrida({
+                    id: d.corridaId,
+                    nome: d.corridaNome,
+                    data: d.corridaData,
+                    taxa: d.corridaTaxa,
+                    animais: JSON.parse(d.corridaAnimais),
                 });
-            });
+                return;
+            }
 
-            // Event listeners para botões de editar aposta
-            document.querySelectorAll('.btn-editar-aposta').forEach(function(btn) {
-                btn.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    const id = this.dataset.apostaId;
-                    const apostadorId = this.dataset.apostaApostadorId;
-                    const apostadorNome = this.dataset.apostaApostadorNome || '';
-                    const rodada = this.dataset.apostaRodada;
-                    const animal = this.dataset.apostaAnimal;
-                    const valor = this.dataset.apostaValor;
-                    const lo = this.dataset.apostaLo;
-                    abrirModalEdicaoAposta(id, apostadorId, apostadorNome, rodada, animal, valor, lo);
-                });
-            });
+            const btnAposta = e.target.closest('.btn-editar-aposta');
+            if (btnAposta) {
+                e.preventDefault();
+                abrirModalEdicaoAposta(btnAposta.dataset);
+            }
         });
 
-        // Funções para gerenciar modal de aposta
-        function abrirModalNovaAposta() {
-            // Limpa os campos
-            document.getElementById('search-apostador').value = '';
-            document.getElementById('select-apostador').value = '';
-            document.getElementById('aposta-rodada').value = '';
-            document.getElementById('aposta-animal').value = '';
-            document.getElementById('aposta-valor').value = '';
-            document.getElementById('aposta-lo').value = '';
+        // Se o servidor recusou o formulário da corrida, reabre com o que foi digitado
+        @if($errors->any() && array_key_exists('_corrida_id', old() ?? []))
+        @php
+            $corridaDigitada = [
+                'id' => old('_corrida_id') ?? '',
+                'nome' => old('nome') ?? '',
+                'data' => old('data') ?? '',
+                'taxa' => old('taxa') ?? '',
+                'animais' => array_values(old('animais') ?? []),
+            ];
+        @endphp
+        abrirModalCorrida({{ Js::from($corridaDigitada) }});
+        document.getElementById('erro-corrida').classList.remove('hidden');
+        @endif
 
-            // Configura para modo criação
-            document.getElementById('modal-aposta-titulo').textContent = 'Nova Aposta';
-            document.getElementById('form-aposta').action = '{{ route("apostas.store") }}';
-            document.getElementById('method-field-aposta').value = '';
-
-            // Abre o modal
-            document.getElementById('modal-aposta').classList.remove('hidden');
+        // --- Apostas ---
+        function animaisDaCorrida() {
+            return JSON.parse(document.getElementById('detalhes-corrida')?.dataset.animais || '[]');
         }
 
-        function abrirModalEdicaoAposta(id, apostadorId, apostadorNome, rodada, animal, valor, lo) {
-            const selectApostador = document.getElementById('select-apostador');
-            // Exibe o nome no campo e garante que o select tenha a opção (lista vem da API, pode estar vazia ao editar)
-            document.getElementById('search-apostador').value = apostadorNome || '';
-            if (apostadorId) {
-                if (!selectApostador.querySelector(`option[value="${apostadorId}"]`)) {
-                    const opt = document.createElement('option');
-                    opt.value = apostadorId;
-                    opt.textContent = apostadorNome || apostadorId;
-                    selectApostador.appendChild(opt);
-                }
-                selectApostador.value = apostadorId;
-            }
-            document.getElementById('aposta-rodada').value = rodada;
-            document.getElementById('aposta-animal').value = animal;
-            document.getElementById('aposta-valor').value = valor;
-            document.getElementById('aposta-lo').value = lo;
+        function preencherSelect(select, valores, selecionado) {
+            select.replaceChildren(new Option('Selecione', ''), ...valores.map(v => new Option(v, v)));
+            // Com uma única opção não há o que escolher
+            select.value = selecionado ?? (valores.length === 1 ? valores[0] : '');
+            if (select.selectedIndex < 0) select.value = '';
+        }
 
-            // Configura para modo edição
-            document.getElementById('modal-aposta-titulo').textContent = 'Editar Aposta';
-            document.getElementById('form-aposta').action = '/apostas/' + id;
-            document.getElementById('method-field-aposta').value = 'PUT';
+        // Liga os selects: os animais disponíveis dependem da rodada escolhida
+        function configurarRodadaAnimal(selectRodada, selectAnimal, rodada, animal) {
+            const animais = animaisDaCorrida();
+            const preencherAnimais = function(selecionado) {
+                const daRodada = animais.filter(a => String(a.rodada) === selectRodada.value).map(a => a.nome);
+                preencherSelect(selectAnimal, daRodada, selecionado);
+            };
+            preencherSelect(selectRodada, [...new Set(animais.map(a => String(a.rodada)))], rodada);
+            preencherAnimais(animal);
+            selectRodada.onchange = () => preencherAnimais();
+        }
 
-            // Abre o modal
+        function abrirModalEdicaoAposta(dados) {
+            document.getElementById('aposta-apostador').value = dados.apostaApostadorNome;
+            configurarRodadaAnimal(
+                document.getElementById('aposta-rodada'),
+                document.getElementById('aposta-animal'),
+                dados.apostaRodada,
+                dados.apostaAnimal
+            );
+            document.getElementById('aposta-valor').value = dados.apostaValor;
+            document.getElementById('aposta-lo').value = dados.apostaLo;
+            document.getElementById('form-aposta').action = '/apostas/' + dados.apostaId;
             document.getElementById('modal-aposta').classList.remove('hidden');
         }
 
         function fecharModalAposta() {
             document.getElementById('modal-aposta').classList.add('hidden');
-            // Limpa os campos ao fechar
-            document.getElementById('search-apostador').value = '';
-            document.getElementById('select-apostador').value = '';
-            document.getElementById('aposta-rodada').value = '';
-            document.getElementById('aposta-animal').value = '';
-            document.getElementById('aposta-valor').value = '';
-            document.getElementById('aposta-lo').value = '';
-            document.getElementById('method-field-aposta').value = '';
-            document.getElementById('apostadores-dropdown').classList.add('hidden');
         }
 
-        // Sistema de select com busca via API (rota apostadores.buscar)
-        const searchApostador = document.getElementById('search-apostador');
-        const selectApostador = document.getElementById('select-apostador');
-        const apostadoresDropdown = document.getElementById('apostadores-dropdown');
-        const filterApostador = document.getElementById('filter-apostador');
-        const apostadoresDropdownList = document.getElementById('apostadores-dropdown-list');
-        const urlBuscarApostadores = '{{ route("apostadores.buscar") }}';
-
-        function getCorridaId() {
-            const input = document.querySelector('#form-aposta input[name="corrida_id"]');
-            return input ? input.value : '';
+        function campoNovaAposta(nome) {
+            return document.querySelector(`#linha-nova-aposta [name="${nome}"]`);
         }
 
-        function preencheSelectApostadores(apostadores) {
-            if (!selectApostador || !apostadoresDropdownList) return;
-            const valorAtual = selectApostador.value;
-            selectApostador.innerHTML = '<option value="">Selecione um apostador</option>';
-            apostadores.forEach(function(a) {
-                const opt = document.createElement('option');
-                opt.value = a.id;
-                opt.textContent = a.nome;
-                selectApostador.appendChild(opt);
-            });
-            apostadoresDropdownList.innerHTML = '';
-            if (apostadores.length === 0) {
-                const msg = document.createElement('div');
-                msg.className = 'px-4 py-2 text-gray-500 dark:text-gray-400 text-sm';
-                msg.textContent = 'Nenhum apostador encontrado.';
-                apostadoresDropdownList.appendChild(msg);
-            } else {
-                apostadores.forEach(function(a) {
-                    const div = document.createElement('div');
-                    div.className = 'apostador-option px-4 py-2 hover:bg-blue-50 dark:hover:bg-gray-600 cursor-pointer text-gray-900 dark:text-white';
-                    div.dataset.id = a.id;
-                    div.dataset.nome = a.nome;
-                    div.textContent = a.nome;
-                    apostadoresDropdownList.appendChild(div);
+        function prepararLinhaNovaAposta(rodada) {
+            if (!document.getElementById('linha-nova-aposta')) return;
+            configurarRodadaAnimal(campoNovaAposta('rodada'), campoNovaAposta('animal'), rodada);
+        }
+
+        // Redesenha a corrida com os dados do servidor (tabela, totais, prêmios e relatórios)
+        async function atualizarDetalhesCorrida() {
+            const resposta = await fetch(window.location.href, { headers: { 'Accept': 'text/html' } });
+            const pagina = new DOMParser().parseFromString(await resposta.text(), 'text/html');
+            const novo = pagina.getElementById('detalhes-corrida');
+            if (!resposta.ok || !novo) throw new Error('Falha ao atualizar a página.');
+
+            const abertos = [...document.querySelectorAll('[id^="accordion-"]:not(.hidden)')].map(el => el.id);
+            document.getElementById('detalhes-corrida').replaceWith(novo);
+            abertos.forEach(id => toggleAccordion(id));
+        }
+
+        let salvandoAposta = false;
+
+        document.addEventListener('submit', async function(e) {
+            if (e.target.id !== 'form-aposta-linha') return;
+            e.preventDefault();
+            if (salvandoAposta) return;
+            salvandoAposta = true;
+
+            const form = e.target;
+            const botao = document.querySelector('#linha-nova-aposta button');
+            const erro = document.getElementById('erro-nova-aposta');
+            const rodada = campoNovaAposta('rodada').value;
+            botao.disabled = true;
+            erro.classList.add('hidden');
+
+            let salva = false;
+            try {
+                const resposta = await fetch(form.action, {
+                    method: 'POST',
+                    body: new FormData(form),
+                    headers: { 'Accept': 'application/json' },
                 });
-            }
-            if (valorAtual && apostadores.some(function(a) { return String(a.id) === valorAtual; })) {
-                selectApostador.value = valorAtual;
-            }
-        }
-
-        function buscarApostadores(termo) {
-            const corridaId = getCorridaId();
-            if (!corridaId) {
-                if (apostadoresDropdownList) {
-                    apostadoresDropdownList.innerHTML = '<div class="px-4 py-2 text-gray-500 dark:text-gray-400 text-sm">Selecione uma corrida.</div>';
+                if (!resposta.ok) {
+                    const dados = await resposta.json().catch(() => ({}));
+                    const mensagens = dados.errors ? Object.values(dados.errors).flat() : [];
+                    throw new Error(mensagens.join(' ') || 'Erro ao salvar a aposta. Tente novamente.');
                 }
-                return;
+                salva = true;
+                await atualizarDetalhesCorrida();
+                prepararLinhaNovaAposta(rodada);
+                campoNovaAposta('apostador_nome')?.focus();
+            } catch (err) {
+                if (salva) {
+                    // A aposta já foi gravada: recarrega em vez de deixar a linha preenchida e duplicar
+                    window.location.reload();
+                    return;
+                }
+                erro.textContent = err instanceof TypeError ? 'Erro ao salvar a aposta. Tente novamente.' : err.message;
+                erro.classList.remove('hidden');
+                botao.disabled = false;
+            } finally {
+                salvandoAposta = false;
             }
-            if (apostadoresDropdownList) {
-                apostadoresDropdownList.innerHTML = '<div class="px-4 py-2 text-gray-500 dark:text-gray-400 text-sm">Carregando...</div>';
-            }
-            const params = new URLSearchParams({ corrida_id: corridaId });
-            if (termo && termo.trim()) params.set('search', termo.trim());
-            fetch(urlBuscarApostadores + '?' + params.toString(), {
-                method: 'GET',
-                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
-            })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                preencheSelectApostadores(Array.isArray(data) ? data : []);
-            })
-            .catch(function() {
-                if (apostadoresDropdownList) {
-                    apostadoresDropdownList.innerHTML = '<div class="px-4 py-2 text-red-500 dark:text-red-400 text-sm">Erro ao carregar. Tente novamente.</div>';
-                }
-                preencheSelectApostadores([]);
-            });
-        }
+        });
 
-        var debounceBuscarApostadores = (function() {
-            var timer;
-            return function(termo) {
-                clearTimeout(timer);
-                timer = setTimeout(function() { buscarApostadores(termo); }, 280);
-            };
-        })();
-
-        function abrirDropdownApostador() {
-            apostadoresDropdown.classList.remove('hidden');
-            filterApostador.value = searchApostador.value;
-            buscarApostadores(searchApostador.value);
-        }
-
-        if (searchApostador && selectApostador && apostadoresDropdown && filterApostador) {
-            searchApostador.addEventListener('click', function(e) {
-                e.stopPropagation();
-                abrirDropdownApostador();
-            });
-            searchApostador.addEventListener('focus', function() {
-                abrirDropdownApostador();
-            });
-
-            searchApostador.addEventListener('input', function() {
-                apostadoresDropdown.classList.remove('hidden');
-                filterApostador.value = this.value;
-                if (!this.value.trim()) selectApostador.value = '';
-                debounceBuscarApostadores(this.value);
-            });
-
-            filterApostador.addEventListener('input', function() {
-                searchApostador.value = this.value;
-                debounceBuscarApostadores(this.value);
-            });
-            filterApostador.addEventListener('click', function(e) { e.stopPropagation(); });
-
-            apostadoresDropdown.addEventListener('click', function(e) {
-                const option = e.target.closest('.apostador-option');
-                if (option) {
-                    searchApostador.value = option.dataset.nome || option.textContent.trim();
-                    selectApostador.value = option.dataset.id;
-                    apostadoresDropdown.classList.add('hidden');
-                }
-            });
-
-            document.addEventListener('click', function(e) {
-                if (!searchApostador.contains(e.target) && !apostadoresDropdown.contains(e.target)) {
-                    apostadoresDropdown.classList.add('hidden');
-                }
-            });
-        }
+        prepararLinhaNovaAposta();
 
         // Função para controlar accordion
         function toggleAccordion(accordionId) {

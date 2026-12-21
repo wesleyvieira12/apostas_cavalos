@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Corrida;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CorridaController extends Controller
 {
@@ -16,7 +18,7 @@ class CorridaController extends Controller
         $search = $request->get('search');
         $corridaId = $request->get('corrida_id');
         
-        $corridas = Corrida::when($search, function ($query, $search) {
+        $corridas = Corrida::with('animais')->when($search, function ($query, $search) {
             return $query->where('nome', 'like', '%' . $search . '%');
         })
         ->orderBy('data', 'desc')
@@ -26,7 +28,7 @@ class CorridaController extends Controller
         $apostadores = collect();
         
         if ($corridaId) {
-            $corridaSelecionada = Corrida::with(['apostas.apostador'])->find($corridaId);
+            $corridaSelecionada = Corrida::with(['apostas.apostador', 'animais'])->find($corridaId);
             $apostadores = $corridaSelecionada->apostadores()->orderBy('nome')->get();
         }
 
@@ -46,13 +48,11 @@ class CorridaController extends Controller
      */
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'nome' => 'required|string|max:255',
-            'data' => 'required|date',
-            'taxa' => 'required|numeric|min:0|max:100',
-        ]);
+        [$dados, $animais] = $this->validar($request);
 
-        Corrida::create($validated);
+        DB::transaction(function () use ($dados, $animais) {
+            Corrida::create($dados)->animais()->createMany($animais);
+        });
 
         return redirect()->route('home')->with('success', 'Corrida criada com sucesso!');
     }
@@ -81,15 +81,17 @@ class CorridaController extends Controller
      */
     public function update(Request $request, Corrida $corrida)
     {
-        $validated = $request->validate([
-            'nome' => 'required|string|max:255',
-            'data' => 'required|date',
-            'taxa' => 'required|numeric|min:0|max:100',
-        ]);
+        [$dados, $animais] = $this->validar($request);
 
-        $corrida->update($validated);
+        DB::transaction(function () use ($request, $corrida, $dados, $animais) {
+            $corrida->update($dados);
 
-        return redirect()->route('home')->with('success', 'Corrida atualizada com sucesso!');
+            if ($request->has('animais')) {
+                $this->sincronizarAnimais($corrida, $animais);
+            }
+        });
+
+        return redirect()->back()->with('success', 'Corrida atualizada com sucesso!');
     }
 
     /**
@@ -99,5 +101,86 @@ class CorridaController extends Controller
     {
         $corrida->delete();
         return redirect()->route('home')->with('success', 'Corrida deletada com sucesso!');
+    }
+
+    /**
+     * @return array{0: array, 1: array} Dados da corrida e lista de animais (sem as linhas em branco)
+     */
+    private function validar(Request $request): array
+    {
+        $dados = $request->validate([
+            'nome' => 'required|string|max:255',
+            'data' => 'required|date',
+            'taxa' => 'required|numeric|min:0|max:100',
+            'animais' => 'nullable|array',
+            'animais.*.id' => 'nullable|integer',
+            'animais.*.rodada' => 'nullable|required_with:animais.*.nome|integer|min:1',
+            'animais.*.nome' => 'nullable|required_with:animais.*.rodada|string|max:255',
+        ], [
+            'animais.*.rodada.required_with' => 'Informe a rodada de cada animal.',
+            'animais.*.rodada.integer' => 'A rodada do animal deve ser um número inteiro.',
+            'animais.*.rodada.min' => 'A rodada do animal deve ser no mínimo 1.',
+            'animais.*.nome.required_with' => 'Informe o nome de cada animal.',
+        ]);
+
+        $animais = collect($dados['animais'] ?? [])->filter(fn ($a) => filled($a['nome'] ?? null))->values();
+        unset($dados['animais']);
+
+        $repetido = $animais->duplicates(fn ($a) => (int) $a['rodada'].'|'.mb_strtolower($a['nome']))->keys()->first();
+        if ($repetido !== null) {
+            $animal = $animais[$repetido];
+            throw ValidationException::withMessages([
+                'animais' => "O animal \"{$animal['nome']}\" está repetido na rodada {$animal['rodada']}.",
+            ]);
+        }
+
+        return [$dados, $animais->all()];
+    }
+
+    /**
+     * Atualiza os animais da corrida, levando as alterações de nome/rodada para as apostas já feitas.
+     */
+    private function sincronizarAnimais(Corrida $corrida, array $animais): void
+    {
+        $existentes = $corrida->animais()->get()->keyBy('id');
+
+        // Levantado antes de qualquer alteração, para que trocas de nome entre animais não se misturem
+        $apostasPorAnimal = [];
+        foreach ($existentes as $animal) {
+            $apostasPorAnimal[$animal->id] = $corrida->apostas()
+                ->where('rodada', $animal->rodada)
+                ->where('animal', $animal->nome)
+                ->pluck('id');
+        }
+
+        $mantidos = array_filter(array_column($animais, 'id'));
+
+        foreach ($existentes->whereNotIn('id', $mantidos) as $animal) {
+            if ($apostasPorAnimal[$animal->id]->isNotEmpty()) {
+                throw ValidationException::withMessages([
+                    'animais' => "O animal \"{$animal->nome}\" (rodada {$animal->rodada}) possui apostas e não pode ser removido.",
+                ]);
+            }
+            $animal->delete();
+        }
+
+        foreach ($animais as $dados) {
+            $valores = ['rodada' => (int) $dados['rodada'], 'nome' => $dados['nome']];
+            $animal = $existentes->firstWhere('id', $dados['id'] ?? null);
+
+            if (! $animal) {
+                $corrida->animais()->create($valores);
+
+                continue;
+            }
+
+            $animal->fill($valores);
+            if ($animal->isDirty()) {
+                $animal->save();
+                $corrida->apostas()
+                    ->whereIn('id', $apostasPorAnimal[$animal->id])
+                    ->update(['rodada' => $animal->rodada, 'animal' => $animal->nome]);
+            }
+        }
     }
 }
