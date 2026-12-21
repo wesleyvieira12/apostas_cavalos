@@ -155,7 +155,7 @@
                                     data-corrida-nome="{{ $corrida->nome }}"
                                     data-corrida-data="{{ $corrida->data->format('Y-m-d\TH:i') }}"
                                     data-corrida-taxa="{{ $corrida->taxa }}"
-                                    data-corrida-animais="{{ $corrida->animais->map->only(['id', 'rodada', 'nome'])->toJson() }}">
+                                    data-corrida-animais="{{ $corrida->animais->map->only(['id', 'chave', 'nome'])->toJson() }}">
                                     Editar
                                 </a>
                                 <span class="mx-2">|</span>
@@ -188,11 +188,23 @@
         @else
         <!-- Detalhes da Corrida Selecionada -->
         @php
-            $animaisJson = $corridaSelecionada->animais->map->only(['id', 'rodada', 'nome'])->toJson();
+            $animaisJson = $corridaSelecionada->animais->map->only(['id', 'chave', 'nome'])->toJson();
             $nomesApostadores = $apostadores->pluck('nome'); // $apostadores é reutilizada no cálculo dos prêmios
+            $chavesPorAnimal = $corridaSelecionada->animais->pluck('chave', 'nome');
+            $botaoEditar = 'px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium transition-colors';
+            $botaoExcluir = 'px-3 py-1.5 text-sm bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors';
+            $apostasJson = $corridaSelecionada->apostas->map(fn ($a) => [
+                'id' => $a->id,
+                'rodada' => $a->rodada,
+                'apostador' => $a->apostador->nome,
+                'animal' => $a->animal,
+                'chave' => $chavesPorAnimal[$a->animal] ?? '',
+                'valor' => $a->valor,
+                'lo' => $a->lo,
+            ])->toJson();
             $campoLinha = 'w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white';
         @endphp
-        <div id="detalhes-corrida" class="space-y-6" data-animais="{{ $animaisJson }}">
+        <div id="detalhes-corrida" class="space-y-6" data-animais="{{ $animaisJson }}" data-apostas="{{ $apostasJson }}">
             <!-- Header da corrida -->
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
                 <div class="flex justify-between items-start mb-4">
@@ -215,6 +227,12 @@
                                 R$ {{ number_format($totalApostado, 2, ',', '.') }}
                             </span>
                         </div>
+                        <button
+                            type="button"
+                            onclick="abrirModalNovaAposta()"
+                            class="px-6 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium transition-colors">
+                            + Nova Aposta
+                        </button>
                         <button
                             type="button"
                             class="btn-editar-corrida px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
@@ -490,10 +508,6 @@
 
             <!-- Lista de Apostas -->
             <div class="bg-white dark:bg-gray-800 rounded-lg shadow-md p-6">
-                <form id="form-aposta-linha" method="POST" action="{{ route('apostas.store') }}">
-                    @csrf
-                    <input type="hidden" name="corrida_id" value="{{ $corridaSelecionada->id }}">
-                </form>
                 <datalist id="lista-apostadores">
                     @foreach($nomesApostadores as $nomeApostador)
                     <option value="{{ $nomeApostador }}"></option>
@@ -505,6 +519,7 @@
                             <tr>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Apostador</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Rodada</th>
+                                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Chave</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Animal</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Valor</th>
                                 <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">LO</th>
@@ -521,6 +536,9 @@
                                     {{ $aposta->rodada }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                                    {{ $chavesPorAnimal[$aposta->animal] ?? '' }}
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                                     {{ $aposta->animal }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
@@ -530,9 +548,9 @@
                                     R$ {{ number_format($aposta->lo, 2, ',', '.') }}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm">
-                                    <a
-                                        href="#"
-                                        class="btn-editar-aposta text-green-600 hover:text-green-900 dark:text-green-400 dark:hover:text-green-300 font-medium"
+                                    <button
+                                        type="button"
+                                        class="btn-editar-aposta {{ $botaoEditar }}"
                                         data-aposta-id="{{ $aposta->id }}"
                                         data-aposta-apostador-nome="{{ $aposta->apostador->nome ?? '' }}"
                                         data-aposta-rodada="{{ $aposta->rodada }}"
@@ -540,54 +558,24 @@
                                         data-aposta-valor="{{ $aposta->valor }}"
                                         data-aposta-lo="{{ $aposta->lo }}">
                                         Editar
-                                    </a>
-                                    <span class="mx-2">|</span>
-                                    <form id="delete-form-aposta-{{ $aposta->id }}" action="{{ route('apostas.destroy', $aposta->id) }}" method="POST" style="display: none;">
-                                        @csrf
-                                        @method('DELETE')
-                                    </form>
-                                    <a
-                                        class="text-red-600 hover:text-red-900 dark:text-red-400 dark:hover:text-red-300 font-medium cursor-pointer"
-                                        onclick="event.preventDefault(); if (confirm('Tem certeza que deseja deletar esta aposta?')) { document.getElementById('delete-form-aposta-{{ $aposta->id }}').submit(); }">
-                                        Deletar
-                                    </a>
+                                    </button>
+                                    <button type="button" class="btn-excluir-aposta {{ $botaoExcluir }} ml-1" data-aposta-id="{{ $aposta->id }}">
+                                        Excluir
+                                    </button>
                                 </td>
                             </tr>
                             @endforeach
 
-                            <!-- Linha para adicionar aposta -->
-                            @if($corridaSelecionada->animais->isNotEmpty())
-                            <tr id="linha-nova-aposta" class="bg-green-50 dark:bg-gray-900">
-                                <td class="px-3 py-3 min-w-48">
-                                    <input form="form-aposta-linha" type="text" name="apostador_nome" list="lista-apostadores" required maxlength="255" autocomplete="off" placeholder="Nome do apostador" aria-label="Apostador" class="{{ $campoLinha }}">
-                                </td>
-                                <td class="px-3 py-3 min-w-28">
-                                    <select form="form-aposta-linha" name="rodada" required aria-label="Rodada" class="{{ $campoLinha }}"></select>
-                                </td>
-                                <td class="px-3 py-3 min-w-40">
-                                    <select form="form-aposta-linha" name="animal" required aria-label="Animal" class="{{ $campoLinha }}"></select>
-                                </td>
-                                <td class="px-3 py-3 min-w-32">
-                                    <input form="form-aposta-linha" type="number" name="valor" step="0.01" min="0" placeholder="0,00" aria-label="Valor" class="{{ $campoLinha }}">
-                                </td>
-                                <td class="px-3 py-3 min-w-32">
-                                    <input form="form-aposta-linha" type="number" name="lo" step="0.01" min="0" placeholder="0,00" aria-label="LO" class="{{ $campoLinha }}">
-                                </td>
-                                <td class="px-6 py-3">
-                                    <button form="form-aposta-linha" type="submit" title="Salvar e adicionar outra aposta" aria-label="Salvar e adicionar outra aposta" class="w-10 h-10 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white text-xl leading-none rounded-lg font-medium transition-colors">+</button>
-                                </td>
-                            </tr>
-                            @else
+                            @if($corridaSelecionada->apostas->isEmpty())
                             <tr>
-                                <td colspan="6" class="px-6 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                                    Cadastre os animais em "Editar Corrida / Animais" para adicionar apostas.
+                                <td colspan="7" class="px-6 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                                    Nenhuma aposta cadastrada ainda.
                                 </td>
                             </tr>
                             @endif
                         </tbody>
                     </table>
                 </div>
-                <p id="erro-nova-aposta" class="hidden mt-3 text-sm text-red-600 dark:text-red-400" role="alert"></p>
             </div>
         </div>
         @endif
@@ -652,7 +640,7 @@
 
                         <div>
                             <div class="flex gap-2 mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
-                                <span class="w-24">Rodada</span>
+                                <span class="w-24">Chave</span>
                                 <span class="flex-1">Animal</span>
                             </div>
                             <div id="lista-animais" class="space-y-2"></div>
@@ -681,7 +669,7 @@
     <template id="template-animal">
         <div class="linha-animal flex items-center gap-2">
             <input type="hidden" data-campo="id">
-            <input type="number" data-campo="rodada" min="1" step="1" placeholder="Rodada" aria-label="Rodada"
+            <input type="number" data-campo="chave" min="1" step="1" placeholder="Chave" aria-label="Chave"
                 class="w-24 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
             <input type="text" data-campo="nome" maxlength="255" placeholder="Animal" aria-label="Animal" autocomplete="off"
                 class="flex-1 min-w-0 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
@@ -691,6 +679,81 @@
                 class="btn-adicionar-animal w-10 h-10 bg-blue-600 hover:bg-blue-700 text-white text-xl leading-none rounded-lg font-medium transition-colors">+</button>
         </div>
     </template>
+
+    @if($corridaSelecionada)
+    <!-- Modal Nova Aposta: apostas de uma rodada -->
+    <div id="modal-nova-aposta" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+        <div class="relative top-20 mx-auto p-5 border w-full max-w-4xl shadow-lg rounded-md bg-white dark:bg-gray-800">
+            <form id="form-nova-aposta" method="POST" action="{{ route('apostas.store') }}" class="mt-3">
+                @csrf
+                <input type="hidden" name="corrida_id" value="{{ $corridaSelecionada->id }}">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white">Nova Aposta</h3>
+                    <button type="button" onclick="fecharModalNovaAposta()" aria-label="Fechar"
+                        class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                        </svg>
+                    </button>
+                </div>
+
+                <div class="mb-4 w-32">
+                    <label for="nova-aposta-rodada" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Rodada *</label>
+                    <input type="number" id="nova-aposta-rodada" name="rodada" required min="1" step="1" class="{{ $campoLinha }}">
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="min-w-full">
+                        <thead>
+                            <tr>
+                                <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Apostador</th>
+                                <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Chave</th>
+                                <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Animal</th>
+                                <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">Valor (R$)</th>
+                                <th class="px-2 py-2 text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">LO (R$)</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <!-- Apostas já salvas da rodada informada -->
+                        <tbody id="apostas-da-rodada" class="text-sm text-gray-900 dark:text-white"
+                            data-classe-editar="btn-editar-aposta {{ $botaoEditar }}"
+                            data-classe-excluir="btn-excluir-aposta {{ $botaoExcluir }} ml-1"></tbody>
+                        <tbody>
+                            <tr>
+                                <td class="px-1 py-2 min-w-48">
+                                    <input type="text" name="apostador_nome" list="lista-apostadores" required maxlength="255" autocomplete="off" placeholder="Nome do apostador" aria-label="Apostador" class="{{ $campoLinha }}">
+                                </td>
+                                <td class="px-1 py-2 w-20">
+                                    <input type="text" id="nova-aposta-chave" readonly tabindex="-1" aria-label="Chave do animal" title="A chave só é alterada no cadastro da corrida" class="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 cursor-not-allowed focus:outline-none">
+                                </td>
+                                <td class="px-1 py-2 min-w-40">
+                                    <select name="animal" data-campo-chave="nova-aposta-chave" required aria-label="Animal" class="{{ $campoLinha }}"></select>
+                                </td>
+                                <td class="px-1 py-2 min-w-32">
+                                    <input type="number" name="valor" step="0.01" min="0" placeholder="0,00" aria-label="Valor" class="{{ $campoLinha }}">
+                                </td>
+                                <td class="px-1 py-2 min-w-32">
+                                    <input type="number" name="lo" step="0.01" min="0" placeholder="0,00" aria-label="LO" class="{{ $campoLinha }}">
+                                </td>
+                                <td class="px-1 py-2">
+                                    <button type="submit" title="Salvar e adicionar outra aposta" aria-label="Salvar e adicionar outra aposta" class="w-10 h-10 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white text-xl leading-none rounded-lg font-medium transition-colors">+</button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <p id="erro-nova-aposta" class="hidden mt-3 text-sm text-red-600 dark:text-red-400" role="alert"></p>
+
+                <div class="mt-4 flex justify-end">
+                    <button type="button" onclick="concluirNovaAposta()"
+                        class="px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">
+                        Concluir
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+    @endif
 
     <!-- Modal Editar Aposta -->
     <div id="modal-aposta" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
@@ -720,13 +783,19 @@
 
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Rodada *</label>
-                            <select id="aposta-rodada" name="rodada" required
-                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 dark:text-white"></select>
+                            <input type="number" id="aposta-rodada" name="rodada" required min="1" step="1"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 dark:text-white">
+                        </div>
+
+                        <div>
+                            <label for="aposta-chave" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Chave</label>
+                            <input type="text" id="aposta-chave" readonly tabindex="-1" title="A chave só é alterada no cadastro da corrida"
+                                class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-100 dark:bg-gray-900 text-gray-500 dark:text-gray-400 cursor-not-allowed focus:outline-none">
                         </div>
 
                         <div>
                             <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Animal *</label>
-                            <select id="aposta-animal" name="animal" required
+                            <select id="aposta-animal" name="animal" data-campo-chave="aposta-chave" required
                                 class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 dark:text-white"></select>
                         </div>
 
@@ -751,6 +820,8 @@
                                 min="0"
                                 class="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white">
                         </div>
+
+                        <p id="erro-edicao-aposta" class="hidden text-sm text-red-600 dark:text-red-400" role="alert"></p>
 
                         <div class="flex gap-3">
                             <button
@@ -796,11 +867,8 @@
             });
         }
 
-        // Abre a próxima linha já com a mesma rodada, para só digitar o nome
         function proximaLinhaAnimal() {
-            const rodada = listaAnimais.lastElementChild?.querySelector('[data-campo="rodada"]').value;
-            const nova = adicionarLinhaAnimal({ rodada });
-            nova.querySelector(rodada ? '[data-campo="nome"]' : '[data-campo="rodada"]').focus();
+            adicionarLinhaAnimal().querySelector('[data-campo="chave"]').focus();
         }
 
         listaAnimais.addEventListener('click', function(e) {
@@ -816,7 +884,7 @@
         listaAnimais.addEventListener('keydown', function(e) {
             if (e.key !== 'Enter' || !e.target.matches('[data-campo]')) return;
             e.preventDefault();
-            if (e.target.dataset.campo === 'rodada') {
+            if (e.target.dataset.campo === 'chave') {
                 e.target.closest('.linha-animal').querySelector('[data-campo="nome"]').focus();
             } else if (e.target.value.trim()) {
                 proximaLinhaAnimal();
@@ -826,28 +894,25 @@
         document.getElementById('form-corrida').addEventListener('submit', function(e) {
             const linhas = [...listaAnimais.querySelectorAll('.linha-animal')].map(linha => ({
                 id: linha.querySelector('[data-campo="id"]'),
-                rodada: linha.querySelector('[data-campo="rodada"]'),
+                chave: linha.querySelector('[data-campo="chave"]'),
                 nome: linha.querySelector('[data-campo="nome"]'),
             }));
 
-            for (const { id, rodada, nome } of linhas) {
+            for (const { id, chave, nome } of linhas) {
                 const semNome = !nome.value.trim();
-                if (!semNome && !rodada.value) {
+                if (!semNome && !chave.value) {
                     e.preventDefault();
-                    alert(`Informe a rodada do animal "${nome.value.trim()}".`);
-                    rodada.focus();
+                    alert(`Informe a chave do animal "${nome.value.trim()}".`);
+                    chave.focus();
                     return;
                 }
-                if (semNome && id.value) {
+                if (semNome && (id.value || chave.value)) {
                     e.preventDefault();
                     alert('Informe o nome do animal ou remova a linha.');
                     nome.focus();
                     return;
                 }
             }
-
-            // Linha nova só com a rodada é sobra do "+": vai em branco e o servidor ignora
-            linhas.filter(l => !l.nome.value.trim()).forEach(l => l.rodada.value = '');
         });
 
         function abrirModalCorrida({ id = '', nome = '', data = '', taxa = '', animais = [] } = {}) {
@@ -896,7 +961,11 @@
             if (btnAposta) {
                 e.preventDefault();
                 abrirModalEdicaoAposta(btnAposta.dataset);
+                return;
             }
+
+            const btnExcluir = e.target.closest('.btn-excluir-aposta');
+            if (btnExcluir) excluirAposta(btnExcluir);
         });
 
         // Se o servidor recusou o formulário da corrida, reabre com o que foi digitado
@@ -919,36 +988,33 @@
             return JSON.parse(document.getElementById('detalhes-corrida')?.dataset.animais || '[]');
         }
 
-        function preencherSelect(select, valores, selecionado) {
-            select.replaceChildren(new Option('Selecione', ''), ...valores.map(v => new Option(v, v)));
-            // Com uma única opção não há o que escolher
-            select.value = selecionado ?? (valores.length === 1 ? valores[0] : '');
-            if (select.selectedIndex < 0) select.value = '';
+        function preencherAnimais(select, selecionado = '') {
+            select.replaceChildren(
+                new Option('Selecione', ''),
+                ...animaisDaCorrida().map(a => new Option(a.nome, a.nome))
+            );
+            select.value = selecionado;
+            mostrarChaveDoAnimal(select);
         }
 
-        // Liga os selects: os animais disponíveis dependem da rodada escolhida
-        function configurarRodadaAnimal(selectRodada, selectAnimal, rodada, animal) {
-            const animais = animaisDaCorrida();
-            const preencherAnimais = function(selecionado) {
-                const daRodada = animais.filter(a => String(a.rodada) === selectRodada.value).map(a => a.nome);
-                preencherSelect(selectAnimal, daRodada, selecionado);
-            };
-            preencherSelect(selectRodada, [...new Set(animais.map(a => String(a.rodada)))], rodada);
-            preencherAnimais(animal);
-            selectRodada.onchange = () => preencherAnimais();
+        // A chave vem do cadastro do animal: aparece sozinha ao escolhê-lo
+        function mostrarChaveDoAnimal(select) {
+            const animal = animaisDaCorrida().find(a => a.nome === select.value);
+            document.getElementById(select.dataset.campoChave).value = animal?.chave ?? '';
         }
+
+        document.addEventListener('change', function(e) {
+            if (e.target.matches('select[data-campo-chave]')) mostrarChaveDoAnimal(e.target);
+        });
 
         function abrirModalEdicaoAposta(dados) {
             document.getElementById('aposta-apostador').value = dados.apostaApostadorNome;
-            configurarRodadaAnimal(
-                document.getElementById('aposta-rodada'),
-                document.getElementById('aposta-animal'),
-                dados.apostaRodada,
-                dados.apostaAnimal
-            );
+            document.getElementById('aposta-rodada').value = dados.apostaRodada;
+            preencherAnimais(document.getElementById('aposta-animal'), dados.apostaAnimal);
             document.getElementById('aposta-valor').value = dados.apostaValor;
             document.getElementById('aposta-lo').value = dados.apostaLo;
             document.getElementById('form-aposta').action = '/apostas/' + dados.apostaId;
+            document.getElementById('erro-edicao-aposta').classList.add('hidden');
             document.getElementById('modal-aposta').classList.remove('hidden');
         }
 
@@ -956,13 +1022,89 @@
             document.getElementById('modal-aposta').classList.add('hidden');
         }
 
+        // --- Janela de nova aposta: várias apostas na mesma rodada ---
+        const formNovaAposta = document.getElementById('form-nova-aposta');
+
         function campoNovaAposta(nome) {
-            return document.querySelector(`#linha-nova-aposta [name="${nome}"]`);
+            return formNovaAposta.elements[nome];
         }
 
-        function prepararLinhaNovaAposta(rodada) {
-            if (!document.getElementById('linha-nova-aposta')) return;
-            configurarRodadaAnimal(campoNovaAposta('rodada'), campoNovaAposta('animal'), rodada);
+        function limparLinhaNovaAposta() {
+            ['apostador_nome', 'valor', 'lo'].forEach(nome => campoNovaAposta(nome).value = '');
+            preencherAnimais(campoNovaAposta('animal'));
+            document.getElementById('erro-nova-aposta').classList.add('hidden');
+        }
+
+        function linhaNovaApostaPreenchida() {
+            return ['apostador_nome', 'animal', 'valor', 'lo'].some(nome => campoNovaAposta(nome).value.trim());
+        }
+
+        // Mostra as apostas já salvas da rodada digitada
+        function mostrarApostasDaRodada() {
+            const rodada = Number(campoNovaAposta('rodada').value);
+            const dinheiro = v => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            const apostas = JSON.parse(document.getElementById('detalhes-corrida').dataset.apostas);
+            const lista = document.getElementById('apostas-da-rodada');
+            lista.replaceChildren(
+                ...apostas.filter(a => a.rodada === rodada).map(function(a) {
+                    const tr = document.createElement('tr');
+                    [a.apostador, a.chave, a.animal, dinheiro(a.valor), dinheiro(a.lo)].forEach(function(texto) {
+                        const td = document.createElement('td');
+                        td.className = 'px-4 py-2';
+                        td.textContent = texto;
+                        tr.appendChild(td);
+                    });
+
+                    const editar = document.createElement('button');
+                    editar.type = 'button';
+                    editar.className = lista.dataset.classeEditar;
+                    editar.textContent = 'Editar';
+                    Object.assign(editar.dataset, {
+                        apostaId: a.id,
+                        apostaApostadorNome: a.apostador,
+                        apostaRodada: a.rodada,
+                        apostaAnimal: a.animal,
+                        apostaValor: a.valor ?? '',
+                        apostaLo: a.lo ?? '',
+                    });
+                    const excluir = document.createElement('button');
+                    excluir.type = 'button';
+                    excluir.className = lista.dataset.classeExcluir;
+                    excluir.textContent = 'Excluir';
+                    excluir.dataset.apostaId = a.id;
+
+                    const acoes = document.createElement('td');
+                    acoes.className = 'px-1 py-2 whitespace-nowrap';
+                    acoes.append(editar, excluir);
+                    tr.appendChild(acoes);
+                    return tr;
+                })
+            );
+        }
+
+        function abrirModalNovaAposta() {
+            if (!animaisDaCorrida().length) {
+                alert('Cadastre os animais em "Editar Corrida / Animais" antes de adicionar apostas.');
+                return;
+            }
+            campoNovaAposta('rodada').value = '';
+            limparLinhaNovaAposta();
+            mostrarApostasDaRodada();
+            document.getElementById('modal-nova-aposta').classList.remove('hidden');
+            campoNovaAposta('rodada').focus();
+        }
+
+        function fecharModalNovaAposta() {
+            if (linhaNovaApostaPreenchida() && !confirm('A última linha ainda não foi salva. Fechar mesmo assim?')) return;
+            document.getElementById('modal-nova-aposta').classList.add('hidden');
+        }
+
+        // Salva a última linha, se houver algo nela, e fecha
+        async function concluirNovaAposta() {
+            if (linhaNovaApostaPreenchida()) {
+                if (!formNovaAposta.reportValidity() || !await salvarNovaAposta()) return;
+            }
+            document.getElementById('modal-nova-aposta').classList.add('hidden');
         }
 
         // Redesenha a corrida com os dados do servidor (tabela, totais, prêmios e relatórios)
@@ -977,52 +1119,100 @@
             abertos.forEach(id => toggleAccordion(id));
         }
 
-        let salvandoAposta = false;
+        // Envia para o servidor; em caso de erro, lança a mensagem a exibir
+        async function enviarAposta(url, dados) {
+            let resposta;
+            try {
+                resposta = await fetch(url, { method: 'POST', body: dados, headers: { 'Accept': 'application/json' } });
+            } catch (e) {
+                throw new Error('Não foi possível concluir. Tente novamente.');
+            }
+            if (!resposta.ok) {
+                const corpo = await resposta.json().catch(() => ({}));
+                const mensagens = corpo.errors ? Object.values(corpo.errors).flat() : [];
+                throw new Error(mensagens.join(' ') || 'Não foi possível concluir. Tente novamente.');
+            }
+        }
 
-        document.addEventListener('submit', async function(e) {
-            if (e.target.id !== 'form-aposta-linha') return;
+        // Atualiza a tabela e a janela da rodada depois de uma alteração já gravada
+        async function atualizarTelasDeAposta() {
+            try {
+                await atualizarDetalhesCorrida();
+                mostrarApostasDaRodada();
+            } catch (e) {
+                window.location.reload();
+            }
+        }
+
+        document.getElementById('form-aposta').addEventListener('submit', async function(e) {
             e.preventDefault();
-            if (salvandoAposta) return;
-            salvandoAposta = true;
-
-            const form = e.target;
-            const botao = document.querySelector('#linha-nova-aposta button');
-            const erro = document.getElementById('erro-nova-aposta');
-            const rodada = campoNovaAposta('rodada').value;
+            const botao = this.querySelector('[type="submit"]');
+            const erro = document.getElementById('erro-edicao-aposta');
+            if (botao.disabled) return;
             botao.disabled = true;
             erro.classList.add('hidden');
-
-            let salva = false;
             try {
-                const resposta = await fetch(form.action, {
-                    method: 'POST',
-                    body: new FormData(form),
-                    headers: { 'Accept': 'application/json' },
-                });
-                if (!resposta.ok) {
-                    const dados = await resposta.json().catch(() => ({}));
-                    const mensagens = dados.errors ? Object.values(dados.errors).flat() : [];
-                    throw new Error(mensagens.join(' ') || 'Erro ao salvar a aposta. Tente novamente.');
-                }
-                salva = true;
-                await atualizarDetalhesCorrida();
-                prepararLinhaNovaAposta(rodada);
-                campoNovaAposta('apostador_nome')?.focus();
+                await enviarAposta(this.action, new FormData(this));
+                fecharModalAposta();
+                await atualizarTelasDeAposta();
             } catch (err) {
-                if (salva) {
-                    // A aposta já foi gravada: recarrega em vez de deixar a linha preenchida e duplicar
-                    window.location.reload();
-                    return;
-                }
-                erro.textContent = err instanceof TypeError ? 'Erro ao salvar a aposta. Tente novamente.' : err.message;
+                erro.textContent = err.message;
                 erro.classList.remove('hidden');
-                botao.disabled = false;
             } finally {
-                salvandoAposta = false;
+                botao.disabled = false;
             }
         });
 
-        prepararLinhaNovaAposta();
+        async function excluirAposta(botao) {
+            if (!confirm('Tem certeza que deseja excluir esta aposta?')) return;
+            botao.disabled = true;
+            const dados = new FormData();
+            dados.set('_token', document.querySelector('meta[name="csrf-token"]').content);
+            dados.set('_method', 'DELETE');
+            try {
+                await enviarAposta('/apostas/' + botao.dataset.apostaId, dados);
+                await atualizarTelasDeAposta();
+            } catch (err) {
+                botao.disabled = false;
+                alert(err.message);
+            }
+        }
+
+        let salvandoAposta = false;
+
+        // Grava a linha preenchida e deixa outra em branco; retorna se deu certo
+        async function salvarNovaAposta() {
+            if (salvandoAposta) return false;
+            salvandoAposta = true;
+
+            const botao = formNovaAposta.querySelector('[type="submit"]');
+            const erro = document.getElementById('erro-nova-aposta');
+            botao.disabled = true;
+            erro.classList.add('hidden');
+
+            try {
+                await enviarAposta(formNovaAposta.action, new FormData(formNovaAposta));
+                limparLinhaNovaAposta();
+                await atualizarTelasDeAposta();
+                campoNovaAposta('apostador_nome').focus();
+                return true;
+            } catch (err) {
+                erro.textContent = err.message;
+                erro.classList.remove('hidden');
+                return false;
+            } finally {
+                botao.disabled = false;
+                salvandoAposta = false;
+            }
+        }
+
+        if (formNovaAposta) {
+            formNovaAposta.addEventListener('submit', function(e) {
+                e.preventDefault();
+                salvarNovaAposta();
+            });
+            campoNovaAposta('rodada').addEventListener('input', mostrarApostasDaRodada);
+        }
 
         // Função para controlar accordion
         function toggleAccordion(accordionId) {

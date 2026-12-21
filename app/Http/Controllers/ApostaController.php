@@ -68,15 +68,24 @@ class ApostaController extends Controller
 
         DB::transaction(fn () => $aposta->update($this->dadosAposta($validated)));
 
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true]);
+        }
+
         return redirect()->route('home', ['corrida_id' => $validated['corrida_id']])->with('success', 'Aposta atualizada com sucesso!');
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(Aposta $aposta)
+    public function destroy(Request $request, Aposta $aposta)
     {
         $aposta->delete();
+
+        if ($request->wantsJson()) {
+            return response()->json(['success' => true]);
+        }
+
         return redirect()->route('home', ['corrida_id' => $aposta->corrida_id])->with('success', 'Aposta deletada com sucesso!');
     }
 
@@ -90,16 +99,15 @@ class ApostaController extends Controller
                 'required',
                 'string',
                 Rule::exists('animais', 'nome')
-                    ->where('corrida_id', $request->input('corrida_id'))
-                    ->where('rodada', $request->input('rodada')),
+                    ->where('corrida_id', $request->input('corrida_id')),
             ],
             'valor' => 'nullable|numeric|min:0',
             'lo' => 'nullable|numeric|min:0',
         ], [
             'apostador_nome.required' => 'Informe o nome do apostador.',
-            'rodada.required' => 'Selecione a rodada.',
+            'rodada.required' => 'Informe a rodada.',
             'animal.required' => 'Selecione o animal.',
-            'animal.exists' => 'Este animal não está cadastrado nesta rodada da corrida.',
+            'animal.exists' => 'Este animal não está cadastrado nesta corrida.',
         ]);
     }
 

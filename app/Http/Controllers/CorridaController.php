@@ -114,23 +114,23 @@ class CorridaController extends Controller
             'taxa' => 'required|numeric|min:0|max:100',
             'animais' => 'nullable|array',
             'animais.*.id' => 'nullable|integer',
-            'animais.*.rodada' => 'nullable|required_with:animais.*.nome|integer|min:1',
-            'animais.*.nome' => 'nullable|required_with:animais.*.rodada|string|max:255',
+            'animais.*.chave' => 'nullable|required_with:animais.*.nome|integer|min:1',
+            'animais.*.nome' => 'nullable|required_with:animais.*.chave|string|max:255',
         ], [
-            'animais.*.rodada.required_with' => 'Informe a rodada de cada animal.',
-            'animais.*.rodada.integer' => 'A rodada do animal deve ser um número inteiro.',
-            'animais.*.rodada.min' => 'A rodada do animal deve ser no mínimo 1.',
+            'animais.*.chave.required_with' => 'Informe a chave de cada animal.',
+            'animais.*.chave.integer' => 'A chave do animal deve ser um número inteiro.',
+            'animais.*.chave.min' => 'A chave do animal deve ser no mínimo 1.',
             'animais.*.nome.required_with' => 'Informe o nome de cada animal.',
         ]);
 
         $animais = collect($dados['animais'] ?? [])->filter(fn ($a) => filled($a['nome'] ?? null))->values();
         unset($dados['animais']);
 
-        $repetido = $animais->duplicates(fn ($a) => (int) $a['rodada'].'|'.mb_strtolower($a['nome']))->keys()->first();
+        $repetido = $animais->duplicates(fn ($a) => mb_strtolower($a['nome']))->keys()->first();
         if ($repetido !== null) {
             $animal = $animais[$repetido];
             throw ValidationException::withMessages([
-                'animais' => "O animal \"{$animal['nome']}\" está repetido na rodada {$animal['rodada']}.",
+                'animais' => "O animal \"{$animal['nome']}\" está repetido.",
             ]);
         }
 
@@ -138,7 +138,7 @@ class CorridaController extends Controller
     }
 
     /**
-     * Atualiza os animais da corrida, levando as alterações de nome/rodada para as apostas já feitas.
+     * Atualiza os animais da corrida, levando as alterações de nome para as apostas já feitas.
      */
     private function sincronizarAnimais(Corrida $corrida, array $animais): void
     {
@@ -148,7 +148,6 @@ class CorridaController extends Controller
         $apostasPorAnimal = [];
         foreach ($existentes as $animal) {
             $apostasPorAnimal[$animal->id] = $corrida->apostas()
-                ->where('rodada', $animal->rodada)
                 ->where('animal', $animal->nome)
                 ->pluck('id');
         }
@@ -158,14 +157,14 @@ class CorridaController extends Controller
         foreach ($existentes->whereNotIn('id', $mantidos) as $animal) {
             if ($apostasPorAnimal[$animal->id]->isNotEmpty()) {
                 throw ValidationException::withMessages([
-                    'animais' => "O animal \"{$animal->nome}\" (rodada {$animal->rodada}) possui apostas e não pode ser removido.",
+                    'animais' => "O animal \"{$animal->nome}\" (chave {$animal->chave}) possui apostas e não pode ser removido.",
                 ]);
             }
             $animal->delete();
         }
 
         foreach ($animais as $dados) {
-            $valores = ['rodada' => (int) $dados['rodada'], 'nome' => $dados['nome']];
+            $valores = ['chave' => (int) $dados['chave'], 'nome' => $dados['nome']];
             $animal = $existentes->firstWhere('id', $dados['id'] ?? null);
 
             if (! $animal) {
@@ -179,7 +178,7 @@ class CorridaController extends Controller
                 $animal->save();
                 $corrida->apostas()
                     ->whereIn('id', $apostasPorAnimal[$animal->id])
-                    ->update(['rodada' => $animal->rodada, 'animal' => $animal->nome]);
+                    ->update(['animal' => $animal->nome]);
             }
         }
     }

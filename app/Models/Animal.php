@@ -10,12 +10,12 @@ class Animal extends Model
 
     protected $fillable = [
         'corrida_id',
-        'rodada',
+        'chave',
         'nome',
     ];
 
     protected $casts = [
-        'rodada' => 'integer',
+        'chave' => 'integer',
     ];
 
     public function corrida()

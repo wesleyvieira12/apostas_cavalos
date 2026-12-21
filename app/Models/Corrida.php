@@ -29,7 +29,7 @@ class Corrida extends Model
 
     public function animais()
     {
-        return $this->hasMany(Animal::class)->orderBy('rodada')->orderBy('id');
+        return $this->hasMany(Animal::class)->orderBy('chave')->orderBy('id');
     }
 
     /**
