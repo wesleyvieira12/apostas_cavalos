@@ -651,7 +651,10 @@
                         </div>
 
                         <div>
-                            <span class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Animais</span>
+                            <div class="flex gap-2 mb-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+                                <span class="w-24">Rodada</span>
+                                <span class="flex-1">Animal</span>
+                            </div>
                             <div id="lista-animais" class="space-y-2"></div>
                         </div>
 
