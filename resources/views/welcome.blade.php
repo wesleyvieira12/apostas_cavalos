@@ -719,49 +719,48 @@
     </template>
 
     @if($corridaSelecionada)
-    <!-- Modal Nova Aposta: a rodada inteira, um card por animal com quantas apostas precisar -->
-    <div id="modal-nova-aposta" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 h-full w-full z-50">
+    <!-- Modal Nova Aposta: a rodada inteira em uma lista; o "+" repete o animal para outra aposta -->
+    <div id="modal-nova-aposta" class="hidden fixed inset-0 bg-gray-600/50 h-full w-full z-50">
         <div class="mx-auto my-[4vh] max-h-[92vh] w-full max-w-6xl flex flex-col border shadow-lg rounded-md bg-white dark:bg-gray-800">
             <form id="form-nova-aposta" method="POST" action="{{ route('apostas.store') }}" class="flex flex-col min-h-0">
-                <div class="flex justify-between items-center gap-4 px-5 py-4 border-b border-gray-200 dark:border-gray-700">
-                    <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-                        <h3 class="text-lg font-bold text-gray-900 dark:text-white">Apostas da Rodada</h3>
-                        <div class="flex items-center gap-2">
-                            <label for="numero-rodada" class="text-sm font-medium text-gray-700 dark:text-gray-300">Rodada *</label>
-                            <div class="w-24">
-                                <input type="number" id="numero-rodada" required min="1" step="1" class="{{ $campoLinha }}">
-                            </div>
-                        </div>
-                    </div>
-                    <button type="button" onclick="fecharModalNovaAposta()" aria-label="Fechar"
-                        class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
+                <div class="flex justify-between items-center gap-4 px-5 pt-5 pb-3">
+                    <h3 class="text-lg font-bold text-gray-900 dark:text-white">Apostas da Rodada</h3>
+                    <button type="button" onclick="fecharModalNovaAposta()" aria-label="Fechar" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200">
                         <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                         </svg>
                     </button>
                 </div>
 
-                <p id="aviso-rodada" class="hidden px-5 py-2 text-sm bg-amber-50 dark:bg-amber-900/30 text-amber-800 dark:text-amber-200 border-b border-amber-200 dark:border-amber-700" role="status"></p>
+                <p id="aviso-rodada" class="hidden mx-5 mb-2 px-4 py-2 text-sm rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 text-amber-800 dark:text-amber-200" role="status"></p>
 
-                <div class="flex-1 min-h-0 overflow-y-auto px-5 py-4">
-                    <p class="mb-3 text-sm text-gray-500 dark:text-gray-400">
-                        <strong>Enter</strong> avança os campos e, no LO, abre outra aposta no mesmo animal. Com o apostador em branco, <strong>Enter</strong> passa para o próximo animal.
-                    </p>
-                    <div id="cards-rodada" class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start"></div>
+                <div class="flex-1 min-h-0 overflow-auto px-5">
+                    <table class="w-full">
+                        <thead class="sticky top-0 z-10 bg-white dark:bg-gray-800">
+                            <tr class="text-left text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                                <th class="py-2 pl-3 pr-3">Chave</th>
+                                <th class="py-2 pr-3">Animal</th>
+                                <th class="py-2 px-1.5">Apostador</th>
+                                <th class="py-2 px-1.5">Rodada</th>
+                                <th class="py-2 px-1.5">Valor (R$)</th>
+                                <th class="py-2 px-1.5">LO (R$)</th>
+                                <th><span class="sr-only">Ações</span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="linhas-rodada" class="text-sm text-gray-900 dark:text-white"></tbody>
+                    </table>
                 </div>
 
-                <div class="px-5 py-4 border-t border-gray-200 dark:border-gray-700">
+                <div class="px-5 py-4">
                     <p id="erro-nova-aposta" class="hidden mb-3 text-sm text-red-600 dark:text-red-400" role="alert"></p>
                     <div class="flex flex-wrap items-center justify-between gap-4">
-                        <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-gray-600 dark:text-gray-400">
-                            <span>Apostas: <strong id="quantidade-rodada" class="text-gray-900 dark:text-white"></strong></span>
-                            <span>Valor: <strong id="total-valor-rodada" class="text-gray-900 dark:text-white"></strong></span>
-                            <span>LO: <strong id="total-lo-rodada" class="text-gray-900 dark:text-white"></strong></span>
-                            <span><span id="rotulo-total-rodada"></span> <strong id="total-rodada" class="ml-1 text-lg text-blue-600 dark:text-blue-400"></strong></span>
+                        <div class="px-4 py-2 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded-lg">
+                            <span id="rotulo-total-rodada" class="text-sm text-gray-600 dark:text-gray-400"></span>
+                            <strong id="total-rodada" class="ml-2 text-lg text-blue-600 dark:text-blue-400"></strong>
                         </div>
                         <button type="submit"
                             class="px-6 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white rounded-lg font-medium transition-colors">
-                            Salvar rodada
+                            Salvar
                         </button>
                     </div>
                 </div>
@@ -769,42 +768,33 @@
         </div>
     </div>
 
-    <template id="template-card-animal">
-        <section class="card-animal border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-            <header class="flex items-center gap-3 px-3 py-2 bg-gray-50 dark:bg-gray-700">
-                <span data-info="chave" title="Chave" class="shrink-0 min-w-8 px-2 py-1 text-center text-sm font-bold rounded bg-blue-600 text-white"></span>
-                <h4 data-info="nome" class="flex-1 min-w-0 truncate font-semibold text-gray-900 dark:text-white"></h4>
-                <span data-info="quantidade" class="shrink-0 text-xs text-gray-500 dark:text-gray-300"></span>
-                <strong data-info="total" class="shrink-0 text-sm text-blue-600 dark:text-blue-400"></strong>
-            </header>
-            <div class="p-3">
-                <div class="flex gap-2 mb-1 text-xs font-medium text-gray-500 dark:text-gray-300">
-                    <span class="flex-1">Apostador</span>
-                    <span class="w-24">Valor (R$)</span>
-                    <span class="w-24">LO (R$)</span>
-                    <span class="w-7"></span>
-                </div>
-                <div data-info="linhas" class="space-y-2"></div>
-                <button type="button" class="btn-adicionar-aposta mt-2 w-full px-3 py-1.5 text-sm font-medium rounded-lg border border-dashed border-green-600 text-green-700 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 transition-colors">
-                    + Adicionar aposta
-                </button>
-            </div>
-        </section>
-    </template>
-
     <template id="template-linha-aposta">
-        <div class="linha-aposta flex items-center gap-2">
-            <div class="flex-1 min-w-0">
+        <tr class="linha-aposta border-b border-gray-200 dark:border-gray-700">
+            <td data-info="chave" class="py-1.5 pl-3 pr-3 w-16"></td>
+            <td data-info="nome" class="py-1.5 pr-3 font-medium"></td>
+            <td class="py-1.5 px-1.5 min-w-52">
                 <input type="text" data-campo="apostador_nome" list="lista-apostadores" maxlength="255" autocomplete="off" placeholder="Nome do apostador" aria-label="Apostador" class="{{ $campoLinha }}">
-            </div>
-            <div class="w-24">
+            </td>
+            <td class="py-1.5 px-1.5 w-32">
+                <input type="number" data-campo="rodada" min="1" step="1" aria-label="Rodada" class="{{ $campoLinha }}">
+            </td>
+            <td class="py-1.5 px-1.5 w-48">
                 <input type="number" data-campo="valor" step="0.01" min="0" placeholder="0,00" aria-label="Valor" class="{{ $campoLinha }}">
-            </div>
-            <div class="w-24">
+            </td>
+            <td class="py-1.5 px-1.5 w-48">
                 <input type="number" data-campo="lo" step="0.01" min="0" placeholder="0,00" aria-label="LO" class="{{ $campoLinha }}">
-            </div>
-            <button type="button" tabindex="-1" class="btn-remover-aposta w-7 h-7 shrink-0 text-xl leading-none rounded text-gray-400 hover:text-red-600" title="Remover aposta" aria-label="Remover aposta">&times;</button>
-        </div>
+            </td>
+            <td class="py-1.5 px-1.5 w-20">
+                <div class="flex items-center gap-1">
+                    <button type="button" class="btn-adicionar-aposta w-9 h-9 shrink-0 flex items-center justify-center rounded-lg bg-green-600 hover:bg-green-700 text-white transition-colors" title="Outra aposta neste animal" aria-label="Outra aposta neste animal">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-width="3" d="M12 5v14M5 12h14"></path>
+                        </svg>
+                    </button>
+                    <button type="button" tabindex="-1" class="btn-remover-aposta hidden w-7 h-7 shrink-0 text-xl leading-none rounded text-gray-400 hover:text-red-600" title="Remover linha" aria-label="Remover linha">&times;</button>
+                </div>
+            </td>
+        </tr>
     </template>
     @endif
 
@@ -1135,10 +1125,9 @@
             document.getElementById('modal-aposta').classList.add('hidden');
         }
 
-        // --- Janela da rodada: um card por animal, cada um com quantas apostas precisar ---
+        // --- Janela da rodada: uma linha por animal; o "+" repete o animal para outra aposta ---
         const formNovaAposta = document.getElementById('form-nova-aposta');
-        const cardsRodada = document.getElementById('cards-rodada');
-        const numeroRodada = document.getElementById('numero-rodada');
+        const linhasRodada = document.getElementById('linhas-rodada');
         const erroNovaAposta = document.getElementById('erro-nova-aposta');
         const dinheiro = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -1146,8 +1135,9 @@
             return linha.querySelector(`[data-campo="${campo}"]`);
         }
 
-        function infoDoCard(card, info) {
-            return card.querySelector(`[data-info="${info}"]`);
+        // A rodada é digitada só na primeira linha; as outras acompanham
+        function inputRodada() {
+            return campoDaLinha(linhasRodada.firstElementChild, 'rodada');
         }
 
         function mostrarErroRodada(mensagem) {
@@ -1155,64 +1145,68 @@
             erroNovaAposta.classList.toggle('hidden', !mensagem);
         }
 
-        // Apostas digitadas em um card (ou na rodada toda), sem as linhas em branco
-        function apostasDigitadas(area) {
-            return [...area.querySelectorAll('.linha-aposta')].map(linha => ({
+        // Apostas digitadas na rodada, sem as linhas em branco
+        function apostasDigitadas() {
+            return [...linhasRodada.children].map(linha => ({
                 linha,
-                animal: linha.closest('.card-animal').dataset.animal,
+                animal: linha.dataset.animal,
                 apostador_nome: campoDaLinha(linha, 'apostador_nome').value.trim(),
                 valor: campoDaLinha(linha, 'valor').value,
                 lo: campoDaLinha(linha, 'lo').value,
             })).filter(a => a.apostador_nome || a.valor || a.lo);
         }
 
-        function adicionarLinhaAposta(card) {
+        // Fundo suave por animal, para diferenciar as linhas batendo o olho
+        const coresAnimais = [
+            'bg-sky-100 dark:bg-sky-400/15',
+            'bg-amber-100 dark:bg-amber-400/15',
+            'bg-emerald-100 dark:bg-emerald-400/15',
+            'bg-violet-100 dark:bg-violet-400/15',
+            'bg-rose-100 dark:bg-rose-400/15',
+            'bg-teal-100 dark:bg-teal-400/15',
+            'bg-orange-100 dark:bg-orange-400/15',
+            'bg-indigo-100 dark:bg-indigo-400/15',
+        ];
+
+        function criarLinhaAposta(chave, animal) {
             const linha = document.getElementById('template-linha-aposta').content.firstElementChild.cloneNode(true);
-            infoDoCard(card, 'linhas').appendChild(linha);
+            linha.dataset.animal = animal;
+            const indice = animaisDaCorrida().findIndex(a => a.nome === animal);
+            linha.classList.add(...coresAnimais[indice % coresAnimais.length].split(' '));
+            linha.querySelector('[data-info="chave"]').textContent = chave;
+            linha.querySelector('[data-info="nome"]').textContent = animal;
+            const rodada = campoDaLinha(linha, 'rodada');
+            rodada.readOnly = true;
+            rodada.tabIndex = -1;
+            rodada.classList.add('opacity-60', 'cursor-not-allowed');
             return linha;
         }
 
-        // Reaproveita a última linha se ela ainda estiver sem apostador
-        function novaApostaNoCard(card) {
-            const ultima = infoDoCard(card, 'linhas').lastElementChild;
-            const linha = ultima && !campoDaLinha(ultima, 'apostador_nome').value.trim() ? ultima : adicionarLinhaAposta(card);
-            campoDaLinha(linha, 'apostador_nome').focus();
+        function criarLinhasRodada() {
+            linhasRodada.replaceChildren(...animaisDaCorrida().map(a => criarLinhaAposta(a.chave, a.nome)));
+            const rodada = inputRodada();
+            rodada.readOnly = false;
+            rodada.required = true;
+            rodada.tabIndex = 0;
+            rodada.classList.remove('opacity-60', 'cursor-not-allowed');
         }
 
-        function criarCardsRodada() {
-            const template = document.getElementById('template-card-animal');
-            cardsRodada.replaceChildren(...animaisDaCorrida().map(function(animal) {
-                const card = template.content.firstElementChild.cloneNode(true);
-                card.dataset.animal = animal.nome;
-                infoDoCard(card, 'chave').textContent = animal.chave;
-                infoDoCard(card, 'nome').textContent = animal.nome;
-                infoDoCard(card, 'nome').title = animal.nome;
-                adicionarLinhaAposta(card);
-                return card;
-            }));
+        function repetirAnimal(linha) {
+            const nova = criarLinhaAposta(linha.querySelector('[data-info="chave"]').textContent, linha.dataset.animal);
+            campoDaLinha(nova, 'rodada').value = inputRodada().value;
+            nova.querySelector('.btn-remover-aposta').classList.remove('hidden');
+            linha.after(nova);
+            campoDaLinha(nova, 'apostador_nome').focus();
         }
 
         function somarRodada() {
-            const somar = (apostas, campo) => apostas.reduce((total, a) => total + Number(a[campo]), 0);
-
-            [...cardsRodada.children].forEach(function(card) {
-                const apostas = apostasDigitadas(card);
-                infoDoCard(card, 'quantidade').textContent = `${apostas.length} ${apostas.length === 1 ? 'aposta' : 'apostas'}`;
-                infoDoCard(card, 'total').textContent = dinheiro(somar(apostas, 'valor') + somar(apostas, 'lo'));
-            });
-
-            const todas = apostasDigitadas(cardsRodada);
-            const valor = somar(todas, 'valor');
-            const lo = somar(todas, 'lo');
-            document.getElementById('quantidade-rodada').textContent = todas.length;
-            document.getElementById('total-valor-rodada').textContent = dinheiro(valor);
-            document.getElementById('total-lo-rodada').textContent = dinheiro(lo);
-            document.getElementById('total-rodada').textContent = dinheiro(valor + lo);
+            const total = apostasDigitadas().reduce((soma, a) => soma + Number(a.valor) + Number(a.lo), 0);
+            document.getElementById('total-rodada').textContent = dinheiro(total);
         }
 
         // Rodada que já tem apostas aceita outras: avisa para evitar engano no número
         function avisarRodadaExistente() {
-            const numero = Number(numeroRodada.value);
+            const numero = Number(inputRodada().value);
             const salvas = JSON.parse(document.getElementById('detalhes-corrida').dataset.apostas)
                 .filter(a => numero && Number(a.rodada) === numero);
             const total = salvas.reduce((soma, a) => soma + Number(a.valor) + Number(a.lo), 0);
@@ -1238,17 +1232,16 @@
                 avisar('Cadastre os animais em "Editar Corrida / Animais" antes de adicionar apostas.');
                 return;
             }
-            numeroRodada.value = '';
+            criarLinhasRodada();
             avisarRodadaExistente();
-            criarCardsRodada();
             somarRodada();
             mostrarErroRodada('');
             document.getElementById('modal-nova-aposta').classList.remove('hidden');
-            numeroRodada.focus();
+            inputRodada().focus();
         }
 
         async function fecharModalNovaAposta() {
-            if (apostasDigitadas(cardsRodada).length && !await confirmar('Há apostas que ainda não foram salvas. Fechar mesmo assim?', 'Fechar')) return;
+            if (apostasDigitadas().length && !await confirmar('Há apostas que ainda não foram salvas. Fechar mesmo assim?', 'Fechar')) return;
             document.getElementById('modal-nova-aposta').classList.add('hidden');
         }
 
@@ -1256,7 +1249,7 @@
 
         async function salvarRodada() {
             if (salvandoAposta) return;
-            const apostas = apostasDigitadas(cardsRodada);
+            const apostas = apostasDigitadas();
             if (!apostas.length) {
                 mostrarErroRodada('Informe pelo menos uma aposta.');
                 return;
@@ -1276,7 +1269,7 @@
                 // JSON porque o PHP descarta, sem avisar, campos de formulário acima de max_input_vars
                 await enviarAposta(formNovaAposta.action, JSON.stringify({
                     corrida_id: {{ Js::from($corridaSelecionada?->id) }},
-                    rodada: numeroRodada.value,
+                    rodada: inputRodada().value,
                     apostas: apostas.map(({ linha, ...aposta }) => aposta),
                 }));
                 document.getElementById('modal-nova-aposta').classList.add('hidden');
@@ -1295,54 +1288,35 @@
                 salvarRodada();
             });
 
-            numeroRodada.addEventListener('input', function() {
-                mostrarErroRodada('');
-                avisarRodadaExistente();
+            linhasRodada.addEventListener('input', function(e) {
+                if (e.target.dataset.campo === 'rodada') {
+                    linhasRodada.querySelectorAll('[data-campo="rodada"]').forEach(i => i.value = e.target.value);
+                    mostrarErroRodada('');
+                    avisarRodadaExistente();
+                }
+                somarRodada();
             });
 
-            cardsRodada.addEventListener('input', somarRodada);
-
-            cardsRodada.addEventListener('change', function(e) {
+            linhasRodada.addEventListener('change', function(e) {
                 if (e.target.dataset.campo === 'apostador_nome') sugerirApostador(e.target.value);
             });
 
-            cardsRodada.addEventListener('click', function(e) {
-                const card = e.target.closest('.card-animal');
+            linhasRodada.addEventListener('click', function(e) {
+                const linha = e.target.closest('.linha-aposta');
                 if (e.target.closest('.btn-adicionar-aposta')) {
-                    novaApostaNoCard(card);
+                    repetirAnimal(linha);
                 } else if (e.target.closest('.btn-remover-aposta')) {
-                    e.target.closest('.linha-aposta').remove();
-                    if (!infoDoCard(card, 'linhas').children.length) adicionarLinhaAposta(card);
+                    linha.remove();
                     somarRodada();
                 }
             });
 
-            // Enter percorre apostador, valor e LO, abre outra aposta no mesmo animal
-            // e, com a linha em branco, segue para o próximo animal (ou para o Salvar)
-            formNovaAposta.addEventListener('keydown', function(e) {
+            // Enter vai para o próximo campo em vez de salvar a rodada pela metade
+            linhasRodada.addEventListener('keydown', function(e) {
                 if (e.key !== 'Enter' || !e.target.matches('input')) return;
                 e.preventDefault();
-
-                if (e.target === numeroRodada) {
-                    novaApostaNoCard(cardsRodada.firstElementChild);
-                    return;
-                }
-
-                const linha = e.target.closest('.linha-aposta');
-                const card = linha.closest('.card-animal');
-                const campo = e.target.dataset.campo;
-                if (campo === 'apostador_nome' && !apostasDigitadas(card).some(a => a.linha === linha)) {
-                    if (card.nextElementSibling) novaApostaNoCard(card.nextElementSibling);
-                    else formNovaAposta.querySelector('[type="submit"]').focus();
-                } else if (campo === 'apostador_nome') {
-                    campoDaLinha(linha, 'valor').focus();
-                } else if (campo === 'valor') {
-                    campoDaLinha(linha, 'lo').focus();
-                } else if (linha.nextElementSibling) {
-                    campoDaLinha(linha.nextElementSibling, 'apostador_nome').focus();
-                } else {
-                    novaApostaNoCard(card);
-                }
+                const campos = [...linhasRodada.querySelectorAll('input:not([readonly])')];
+                (campos[campos.indexOf(e.target) + 1] ?? formNovaAposta.querySelector('[type="submit"]')).focus();
             });
         }
 
