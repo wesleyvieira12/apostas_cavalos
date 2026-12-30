@@ -3,6 +3,7 @@
 use App\Models\Aposta;
 use App\Models\Apostador;
 use App\Models\Corrida;
+use App\Services\ControlePorCorridaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
@@ -126,7 +127,7 @@ test('edita e exclui uma aposta sem recarregar a página', function () {
     expect(Aposta::count())->toBe(0);
 });
 
-test('salva a rodada inteira com uma aposta por animal', function () {
+test('salva a rodada inteira de uma vez', function () {
     $corrida = corridaComAnimais([['chave' => 1, 'nome' => 'Raio'], ['chave' => 2, 'nome' => 'Trovão'], ['chave' => 3, 'nome' => 'Cometa']]);
     $salvar = fn (array $apostas) => $this->postJson('/apostas', ['corrida_id' => $corrida->id, 'rodada' => 1, 'apostas' => $apostas]);
 
@@ -151,17 +152,31 @@ test('salva a rodada inteira com uma aposta por animal', function () {
     $salvar([['animal' => 'Raio', 'apostador_nome' => '']])->assertJsonValidationErrors('apostas');
 });
 
-test('não aceita duas apostas no mesmo animal na mesma rodada', function () {
+test('aceita várias apostas no mesmo animal na mesma rodada e rateia o prêmio', function () {
     $corrida = corridaComAnimais([['chave' => 1, 'nome' => 'Raio'], ['chave' => 2, 'nome' => 'Trovão']]);
-    apostar($this, $corrida)->assertCreated();
-    apostar($this, $corrida, ['apostador_nome' => 'Ana'])->assertJsonValidationErrors('animal');
-    expect(Apostador::count())->toBe(1);
 
-    apostar($this, $corrida, ['animal' => 'Trovão'])->assertCreated();
+    $this->postJson('/apostas', ['corrida_id' => $corrida->id, 'rodada' => 1, 'apostas' => [
+        ['animal' => 'Raio', 'apostador_nome' => 'Ana', 'valor' => 30],
+        ['animal' => 'Raio', 'apostador_nome' => 'Bruno', 'valor' => 10],
+        ['animal' => 'Raio', 'apostador_nome' => 'Ana', 'valor' => 5, 'lo' => 5],
+        ['animal' => 'Trovão', 'apostador_nome' => 'Bruno', 'valor' => 50],
+    ]])->assertCreated();
+    expect(Aposta::where('animal', 'Raio')->count())->toBe(3);
+
+    // R$ 100 menos 10% de taxa: Ana tem 40 dos 50 apostados no Raio
+    $premios = collect(app(ControlePorCorridaService::class)->processarCorrida($corrida))
+        ->mapWithKeys(fn ($a) => [$a['apostador']['nome'] => $a['premios_por_animal']['Raio']]);
+    expect($premios['Ana'])->toEqualWithDelta(72, 0.001)->and($premios['Bruno'])->toEqualWithDelta(18, 0.001);
+
+    // Uma rodada já salva aceita novas apostas, sem mexer nas anteriores
+    apostar($this, $corrida, ['apostador_nome' => 'Carla'])->assertCreated();
+    expect(Aposta::where('rodada', 1)->where('animal', 'Raio')->count())->toBe(4);
+
+    // Editar uma aposta para um animal que já tem outras também é permitido
     $trovao = Aposta::firstWhere('animal', 'Trovão');
-    $dados = ['corrida_id' => $corrida->id, 'apostador_nome' => 'Ana', 'rodada' => 1, 'valor' => 3];
-    $this->putJson("/apostas/{$trovao->id}", [...$dados, 'animal' => 'Raio'])->assertJsonValidationErrors('animal');
-    $this->putJson("/apostas/{$trovao->id}", [...$dados, 'animal' => 'Trovão'])->assertOk();
+    $this->putJson("/apostas/{$trovao->id}", [
+        'corrida_id' => $corrida->id, 'apostador_nome' => 'Ana', 'rodada' => 1, 'animal' => 'Raio', 'valor' => 3,
+    ])->assertOk();
 });
 
 test('recusa chaves iguais na mesma corrida ao cadastrar e ao editar', function () {
